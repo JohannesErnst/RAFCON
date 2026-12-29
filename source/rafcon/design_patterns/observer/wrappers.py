@@ -66,6 +66,9 @@ class Wrapper(WrapperBase):
     The Wrapper class can make an attribute observable.
     """
 
+    # Methods of the wrapped object that notify the models and observers, to be set by the subclasses
+    _observable_methods = ()
+
     @staticmethod
     def _wrapper(name):
         def wrapper(self, *args, **kwargs):
@@ -75,10 +78,14 @@ class Wrapper(WrapperBase):
             return value
         return wrapper
 
-    def __init__(self, obj, methods):
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        for method in cls._observable_methods:
+            setattr(cls, method, Wrapper._wrapper(method))
+
+    def __init__(self, obj):
         super().__init__()
         self._obj = obj
-        self.__class__ = type(self.__class__.__name__, (self.__class__,), {method: Wrapper._wrapper(method) for method in methods})
 
     def __getattr__(self, name):
         return getattr(self._obj, name)
@@ -89,11 +96,35 @@ class IterableWrapper(Wrapper):
     The IterableWrapper class can make an iterable type attribute observable.
     """
 
-    def __init__(self, obj, methods):
-        super().__init__(obj, methods)
-        for method in 'eq ge gt iter le len lt ne'.split():
-            method = '__%s__' % method
-            setattr(self.__class__, method, getattr(self._obj, method))
+    # Python looks up special methods in the class, so they are not covered by __getattr__
+    def __eq__(self, other):
+        return self._obj.__eq__(other)
+
+    def __ne__(self, other):
+        return self._obj.__ne__(other)
+
+    def __ge__(self, other):
+        return self._obj.__ge__(other)
+
+    def __gt__(self, other):
+        return self._obj.__gt__(other)
+
+    def __le__(self, other):
+        return self._obj.__le__(other)
+
+    def __lt__(self, other):
+        return self._obj.__lt__(other)
+
+    __hash__ = object.__hash__
+
+    def __iter__(self):
+        return iter(self._obj)
+
+    def __len__(self):
+        return len(self._obj)
+
+    def __contains__(self, item):
+        return item in self._obj
 
     def __getitem__(self, key):
         return self._obj.__getitem__(key)
@@ -116,8 +147,7 @@ class ListWrapper(IterableWrapper):
     The ListWrapper class can make a list attribute observable.
     """
 
-    def __init__(self, obj):
-        super().__init__(obj, ('append', 'clear', 'extend', 'insert', 'pop', 'remove', 'reverse', 'sort'))
+    _observable_methods = ('append', 'clear', 'extend', 'insert', 'pop', 'remove', 'reverse', 'sort')
 
 
 class SetWrapper(IterableWrapper):
@@ -125,14 +155,12 @@ class SetWrapper(IterableWrapper):
     The SetWrapper class can make a set attribute observable.
     """
 
-    def __init__(self, obj):
-        super().__init__(obj, ('add', 'clear', 'discard', 'pop', 'remove'))
+    _observable_methods = ('add', 'clear', 'discard', 'pop', 'remove')
 
 
 class DictWrapper(IterableWrapper):
     """
-    The SetWrapper class can make a dict attribute observable.
+    The DictWrapper class can make a dict attribute observable.
     """
 
-    def __init__(self, obj):
-        super().__init__(obj, ('clear', 'pop', 'popitem', 'setdefault', 'update'))
+    _observable_methods = ('clear', 'pop', 'popitem', 'setdefault', 'update')

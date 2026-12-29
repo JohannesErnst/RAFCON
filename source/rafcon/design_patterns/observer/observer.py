@@ -39,14 +39,8 @@ class Observer:
 
     def __init__(self, model=None):
         self._observable_to_methods = {}
-        # Iterates over all observe callbacks and add them to 'observable_to_methods'
-        for cls in inspect.getmro(type(self)):
-            for name, method in cls.__dict__.items():
-                if inspect.isfunction(method) and hasattr(method, OBSERVABLES):
-                    for observable, kwargs in getattr(method, OBSERVABLES):
-                        if observable not in self._observable_to_methods:
-                            self._observable_to_methods[observable] = []
-                        self._observable_to_methods[observable].append((getattr(self, name), kwargs))
+        for observable, name, kwargs in self._get_observing_methods():
+            self._observable_to_methods.setdefault(observable, []).append((getattr(self, name), kwargs))
         self._observers = []
         if model:
             self.observe_model(model)
@@ -57,6 +51,20 @@ class Observer:
         self._signal_notifications = self._notifications['signal']
         for observable in self.get_observables():
             self._register_observable(observable)
+
+    @classmethod
+    def _get_observing_methods(cls):
+        """
+        Returns the observable, the name and the arguments of all observe callbacks, determined once for each class
+        """
+
+        if '_observing_methods' not in cls.__dict__:
+            cls._observing_methods = [(observable, name, kwargs)
+                                      for base in inspect.getmro(cls)
+                                      for name, method in base.__dict__.items()
+                                      if inspect.isfunction(method)
+                                      for observable, kwargs in getattr(method, OBSERVABLES, ())]
+        return cls._observing_methods
 
     @property
     def observable_to_methods(self):

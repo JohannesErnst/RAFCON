@@ -1,4 +1,4 @@
-from rafcon.design_patterns.observer.wrappers import WrapperBase, ListWrapper, SetWrapper, DictWrapper
+from rafcon.design_patterns.observer.wrappers import WrapperBase, IterableWrapper, ListWrapper, SetWrapper, DictWrapper
 
 
 OBSERVABLES = '__observables__'
@@ -35,7 +35,10 @@ class ObservableMetaclass(type):
             old_value = getattr(self, observable_name)
             new_value = ObservableMetaclass._create_value(observable, value, self)
             setattr(self, observable_name, new_value)
-            if type(old_value) != type(new_value) or (isinstance(old_value, WrapperBase) and old_value != new_value):
+            # A collection is always registered again, as an equal one is another object. Core elements are not, if they
+            # are replaced by an equal one.
+            if type(old_value) != type(new_value) or isinstance(old_value, IterableWrapper) or \
+                    (isinstance(old_value, WrapperBase) and old_value != new_value):
                 self._reset_notifications(observable, old_value)
             self.notify_assign(observable, old_value, value)
         return wrapper

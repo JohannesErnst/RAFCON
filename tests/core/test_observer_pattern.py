@@ -142,5 +142,49 @@ def test_wrapper():
     assert dict_feedbacks.count('__setitem__') == 2
 
 
+def test_wrappers_behave_like_wrapped_object():
+    list_wrapper = ListWrapper([3, 4])
+    dict_wrapper = DictWrapper({'a': 1})
+    set_wrapper = SetWrapper({1, 2})
+
+    assert type(list_wrapper) is ListWrapper  # a class per object would need a lot of memory
+    assert list_wrapper == [3, 4] and list_wrapper != [3] and list_wrapper > [3]
+    assert dict_wrapper == {'a': 1} and set_wrapper == {1, 2} and set_wrapper < {1, 2, 3}
+    assert [len(wrapper) for wrapper in (list_wrapper, dict_wrapper, set_wrapper)] == [2, 1, 2]
+    assert list(list_wrapper) == [3, 4] and list(dict_wrapper) == ['a'] and set(set_wrapper) == {1, 2}
+    assert 4 in list_wrapper and 'a' in dict_wrapper and 3 not in set_wrapper
+    assert list_wrapper.index(4) == 1 and dict_wrapper.get('b') is None
+    assert len({list_wrapper, ListWrapper([3, 4])}) == 2  # hashed by identity
+
+
+@ObservableMetaclass.add(ObservableMetaclass)
+class CollectionModel(Observer):
+    values = []
+    __observables__ = ('values',)
+
+
+class CollectionObserver(Observer):
+    def __init__(self, model):
+        self.notifications = []
+        super().__init__(model)
+
+    @Observer.observe('values', after=True)
+    def values_changed(self, model, prop_name, info):
+        self.notifications.append((info['method_name'], list(info['instance'])))
+
+
+def test_replaced_collection_is_observed():
+    model = CollectionModel()
+    model.values = [1]
+    observer = CollectionObserver(model)
+    old_values = model.values
+
+    model.values = [1]  # equal, but another object
+    model.values.append(2)
+    old_values.append(3)
+
+    assert observer.notifications == [('append', [1, 2])]
+
+
 if __name__ == '__main__':
     pytest.main(['-s', __file__])

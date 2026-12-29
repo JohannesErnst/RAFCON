@@ -5,7 +5,7 @@ authors = [
     {name = "Franz Steinmetz <franz.steinmetz@dlr.de"},
 ]
 license = {text = "EPL-1.0"}
-requires-python = ">=3.10,<4.0"
+requires-python = ">=3.12,<4.0"
 dependencies = [
     "yaml_configuration (>=0.2.5,<0.3.0)",
     "numpy (>=1.23,<3.0)",
@@ -34,7 +34,7 @@ classifiers = [
     "License :: OSI Approved :: Eclipse Public License 1.0 (EPL-1.0)",
     "Natural Language :: English",
     "Operating System :: Unix",
-    "Programming Language :: Python :: 3.6",
+    "Programming Language :: Python :: 3.12",
     "Topic :: Scientific/Engineering",
     "Topic :: Software Development",
     "Topic :: Utilities",

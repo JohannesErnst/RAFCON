@@ -400,7 +400,8 @@ class MoveItemTool(gaphas.tool.ItemTool, AutoscrollMixin):
                 if extend_selection():
                     self.view.unselect_item(self._item)
                 else:
-                    map(self.view.unselect_item, [view for view in self._old_selection if view is not self._item])
+                    for item in [item for item in self._old_selection if item is not self._item]:
+                        self.view.unselect_item(item)
 
         self._move_name_v = False
         self._old_selection = None

@@ -47,6 +47,39 @@ from rafcon.utils import log
 logger = log.get_logger(__name__)
 
 
+class ConnectionIndex(object):
+    """Lookup tables for the transitions and data flows of a container state
+
+    The connections of each entry have the same order as in the dictionaries of the state.
+
+    :ivar dict transitions_by_origin: (from_state, from_outcome) -> last transition with this origin
+    :ivar dict data_flows_by_origin: (from_state, from_key) -> list of data flows
+    :ivar dict data_flows_by_target: (to_state, to_key) -> list of data flows
+    """
+    __slots__ = ("transitions_by_origin", "data_flows_by_origin", "data_flows_by_target",
+                 "_version", "_transitions", "_data_flows", "_sizes")
+
+    def __init__(self, state):
+        # The version has to be read first: if another thread changes a connection now, the tables are created again
+        self._version = state._connection_version
+        self._transitions = state._transitions
+        self._data_flows = state._data_flows
+        transitions = list(self._transitions.values())
+        data_flows = list(self._data_flows.values())
+        self._sizes = len(transitions), len(data_flows)
+
+        self.transitions_by_origin = {(t.from_state, t.from_outcome): t for t in transitions}
+        self.data_flows_by_origin = {}
+        self.data_flows_by_target = {}
+        for data_flow in data_flows:
+            self.data_flows_by_origin.setdefault((data_flow.from_state, data_flow.from_key), []).append(data_flow)
+            self.data_flows_by_target.setdefault((data_flow.to_state, data_flow.to_key), []).append(data_flow)
+
+    def is_valid(self, state):
+        return self._version == state._connection_version and self._transitions is state._transitions and \
+            self._data_flows is state._data_flows and self._sizes == (len(self._transitions), len(self._data_flows))
+
+
 class ContainerState(State):
     """A class for representing a state in the state machine
 
@@ -61,6 +94,10 @@ class ContainerState(State):
     """
 
     _state_element_attrs = State.state_element_attrs + ['scoped_variables', 'states', 'transitions', 'data_flows']
+
+    # lookup tables for the transitions and data flows, see _get_connection_index
+    _connection_index = None
+    _connection_version = 0
 
     def __init__(self, name=None, state_id=None, input_data_ports=None, output_data_ports=None,
                  income=None, outcomes=None,
@@ -1216,6 +1253,23 @@ class ContainerState(State):
             self._transitions_cv.notify_all()
         return transition_id
 
+    def connections_changed(self):
+        """Called by the transitions and data flows of this state when their origin, target or parent changes"""
+        self._connection_version += 1
+
+    def _get_connection_index(self):
+        """Returns lookup tables for the transitions and data flows
+
+        They are needed several times for each executed state. The tables are created again after a connection was added,
+        removed or changed.
+
+        :rtype: ConnectionIndex
+        """
+        index = self._connection_index
+        if index is None or not index.is_valid(self):
+            index = self._connection_index = ConnectionIndex(self)
+        return index
+
     def get_transition_for_outcome(self, state, outcome):
         """Determines the next transition of a state.
 
@@ -1228,11 +1282,7 @@ class ContainerState(State):
             raise TypeError("state must be of type State")
         if not isinstance(outcome, Outcome):
             raise TypeError("outcome must be of type Outcome")
-        result_transition = None
-        for key, transition in self.transitions.items():
-            if transition.from_state == state.state_id and transition.from_outcome == outcome.outcome_id:
-                result_transition = transition
-        return result_transition
+        return self._get_connection_index().transitions_by_origin.get((state.state_id, outcome.outcome_id))
 
     @lock_state_machine
     @Observable.observed
@@ -1489,20 +1539,18 @@ class ContainerState(State):
         tmp_dict = self.get_default_input_values_for_state(state)
         result_dict.update(tmp_dict)
 
+        data_flows_by_target = self._get_connection_index().data_flows_by_target
         for input_port_key, value in state.input_data_ports.items():
             # for all input keys fetch the correct data_flow connection and read data into the result_dict
             actual_value = None
             actual_value_time = 0
-            for data_flow in self.data_flows.values():
-
-                if data_flow.to_key == input_port_key:
-                    if data_flow.to_state == state.state_id:
-                        # fetch data from the scoped_data list: the key is the data_port_key + the state_id
-                        key = str(data_flow.from_key) + data_flow.from_state
-                        if key in self.scoped_data:
-                            if actual_value is None or actual_value_time < self.scoped_data[key].timestamp:
-                                actual_value = deepcopy(self.scoped_data[key].value)
-                                actual_value_time = self.scoped_data[key].timestamp
+            for data_flow in data_flows_by_target.get((state.state_id, input_port_key), ()):
+                # fetch data from the scoped_data list: the key is the data_port_key + the state_id
+                key = str(data_flow.from_key) + data_flow.from_state
+                if key in self.scoped_data:
+                    if actual_value is None or actual_value_time < self.scoped_data[key].timestamp:
+                        actual_value = deepcopy(self.scoped_data[key].value)
+                        actual_value_time = self.scoped_data[key].timestamp
 
             if actual_value is not None:
                 result_dict[value.name] = actual_value
@@ -1523,19 +1571,19 @@ class ContainerState(State):
         :param dictionary: The dictionary that is added to the scoped data
         :param state: The state to which the input_data was passed (should be self in most cases)
         """
+        data_flows_by_origin = self._get_connection_index().data_flows_by_origin
         for dict_key, value in dictionary.items():
             for input_data_port_key, data_port in self.input_data_ports.items():
                 if dict_key == data_port.name:
                     self.scoped_data[str(input_data_port_key) + self.state_id] = \
                         ScopedData(data_port.name, value, type(value), self.state_id, ScopedVariable, parent=self)
                     # forward the data to scoped variables
-                    for data_flow in self.data_flows.values():
-                        if data_flow.from_key == input_data_port_key and data_flow.from_state == self.state_id:
-                            if data_flow.to_state == self.state_id and data_flow.to_key in self.scoped_variables:
-                                current_scoped_variable = self.scoped_variables[data_flow.to_key]
-                                self.scoped_data[str(data_flow.to_key) + self.state_id] = \
-                                    ScopedData(current_scoped_variable.name, value, type(value), self.state_id,
-                                               ScopedVariable, parent=self)
+                    for data_flow in data_flows_by_origin.get((self.state_id, input_data_port_key), ()):
+                        if data_flow.to_state == self.state_id and data_flow.to_key in self.scoped_variables:
+                            current_scoped_variable = self.scoped_variables[data_flow.to_key]
+                            self.scoped_data[str(data_flow.to_key) + self.state_id] = \
+                                ScopedData(current_scoped_variable.name, value, type(value), self.state_id,
+                                           ScopedVariable, parent=self)
 
     @lock_state_machine
     def add_state_execution_output_to_scoped_data(self, dictionary, state):
@@ -1576,6 +1624,7 @@ class ContainerState(State):
         :param: the dictionary to update the scoped variables with
         :param: the state the output dictionary belongs to
         """
+        data_flows_by_origin = self._get_connection_index().data_flows_by_origin
         for key, value in dictionary.items():
             output_data_port_key = None
             # search for the correct output data port key of the source state
@@ -1587,14 +1636,13 @@ class ContainerState(State):
                 if not key == "error":
                     logger.warning("Output variable %s was written during state execution, "
                                    "that has no data port connected to it.", str(key))
-            for data_flow in self.data_flows.values():
-                if data_flow.from_key == output_data_port_key and data_flow.from_state == state.state_id:
-                    if data_flow.to_state == self.state_id:  # is target of data flow own state id?
-                        if data_flow.to_key in self.scoped_variables.keys():  # is target data port scoped?
-                            current_scoped_variable = self.scoped_variables[data_flow.to_key]
-                            self.scoped_data[str(data_flow.to_key) + self.state_id] = \
-                                ScopedData(current_scoped_variable.name, value, type(value), state.state_id,
-                                           ScopedVariable, parent=self)
+            for data_flow in data_flows_by_origin.get((state.state_id, output_data_port_key), ()):
+                if data_flow.to_state == self.state_id:  # is target of data flow own state id?
+                    if data_flow.to_key in self.scoped_variables.keys():  # is target data port scoped?
+                        current_scoped_variable = self.scoped_variables[data_flow.to_key]
+                        self.scoped_data[str(data_flow.to_key) + self.state_id] = \
+                            ScopedData(current_scoped_variable.name, value, type(value), state.state_id,
+                                       ScopedVariable, parent=self)
 
     # ---------------------------------------------------------------------------------------------
     # ------------------------ functions to modify the scoped data end ----------------------------
@@ -1624,6 +1672,7 @@ class ContainerState(State):
                 data_flow._from_state = self.state_id
             if data_flow.to_state == old_state_id:
                 data_flow._to_state = self.state_id
+        self.connections_changed()
 
     def get_state_for_transition(self, transition):
         """Calculate the target state of a transition
@@ -1651,29 +1700,28 @@ class ContainerState(State):
         else:
             output_dict = self.output_data
 
+        data_flows_by_target = self._get_connection_index().data_flows_by_target
         for output_name, value in self.output_data.items():
             output_port_id = self.get_io_data_port_id_from_name_and_type(output_name, OutputDataPort)
             actual_value = None
             actual_value_was_written = False
             actual_value_time = 0
-            for data_flow_id, data_flow in self.data_flows.items():
-                if data_flow.to_state == self.state_id:
-                    if data_flow.to_key == output_port_id:
-                        scoped_data_key = str(data_flow.from_key) + data_flow.from_state
-                        if scoped_data_key in self.scoped_data:
-                            # the data of a previous execution of the same state is overwritten
-                            if actual_value is None or self.scoped_data[scoped_data_key].timestamp > actual_value_time:
-                                actual_value = deepcopy(self.scoped_data[scoped_data_key].value)
-                                actual_value_time = self.scoped_data[scoped_data_key].timestamp
-                                actual_value_was_written = True
-                        else:
-                            if not self.backward_execution:
-                                logger.debug(
-                                    "Output data with name %s of state %s was not found in the scoped data "
-                                    "of state %s. Thus the state did not write onto this output. "
-                                    "This can mean a state machine design error.",
-                                    str(output_name), str(self.states[data_flow.from_state].get_path()),
-                                    self.get_path())
+            for data_flow in data_flows_by_target.get((self.state_id, output_port_id), ()):
+                scoped_data_key = str(data_flow.from_key) + data_flow.from_state
+                if scoped_data_key in self.scoped_data:
+                    # the data of a previous execution of the same state is overwritten
+                    if actual_value is None or self.scoped_data[scoped_data_key].timestamp > actual_value_time:
+                        actual_value = deepcopy(self.scoped_data[scoped_data_key].value)
+                        actual_value_time = self.scoped_data[scoped_data_key].timestamp
+                        actual_value_was_written = True
+                else:
+                    if not self.backward_execution:
+                        logger.debug(
+                            "Output data with name %s of state %s was not found in the scoped data "
+                            "of state %s. Thus the state did not write onto this output. "
+                            "This can mean a state machine design error.",
+                            str(output_name), str(self.states[data_flow.from_state].get_path()),
+                            self.get_path())
             if actual_value_was_written:
                 output_dict[output_name] = actual_value
 

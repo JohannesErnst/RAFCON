@@ -85,6 +85,10 @@ class Transition(StateElement):
         return "Transition - from_state: %s, from_outcome: %s, to_state: %s, to_outcome: %s, id: %s" %\
                (self._from_state, self._from_outcome, self._to_state, self._to_outcome, self._transition_id)
 
+    def _on_change(self, parent):
+        if hasattr(parent, "connections_changed"):
+            parent.connections_changed()
+
     def __copy__(self):
         return self.__class__(self._from_state, self._from_outcome, self._to_state, self._to_outcome,
                               self._transition_id, None, safe_init=False)
@@ -139,11 +143,13 @@ class Transition(StateElement):
         old_from_outcome = self.from_outcome
         self._from_state = from_state
         self._from_outcome = from_outcome
+        self._on_change(self.parent)
 
         valid, message = self._check_validity()
         if not valid:
             self._from_state = old_from_state
             self._from_outcome = old_from_outcome
+            self._on_change(self.parent)
             raise ValueError("The transition origin could not be changed: {0}".format(message))
 
     @lock_state_machine
@@ -168,11 +174,13 @@ class Transition(StateElement):
         if hasattr(self.parent, "states") and isinstance(self.parent.states, dict) and to_state in self.parent.states:
             to_outcome = None
         self._to_outcome = to_outcome
+        self._on_change(self.parent)
 
         valid, message = self._check_validity()
         if not valid:
             self._to_state = old_to_state
             self._to_outcome = old_to_outcome
+            self._on_change(self.parent)
             raise ValueError("The transition target could not be changed: {0}".format(message))
 
     @property

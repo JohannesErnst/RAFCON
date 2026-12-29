@@ -109,6 +109,10 @@ class DataFlow(StateElement):
         else:
             return default_string
 
+    def _on_change(self, parent):
+        if hasattr(parent, "connections_changed"):
+            parent.connections_changed()
+
     def __copy__(self):
         return self.__class__(self._from_state, self._from_key, self._to_state, self._to_key, self._data_flow_id,
                               None, safe_init=False)
@@ -162,11 +166,13 @@ class DataFlow(StateElement):
         old_from_key = self.from_key
         self._from_state = from_state
         self._from_key = from_key
+        self._on_change(self.parent)
 
         valid, message = self._check_validity()
         if not valid:
             self._from_state = old_from_state
             self._from_key = old_from_key
+            self._on_change(self.parent)
             raise ValueError("The data flow origin could not be changed: {0}".format(message))
 
     @property
@@ -216,11 +222,13 @@ class DataFlow(StateElement):
         old_to_key = self.to_key
         self._to_state = to_state
         self._to_key = to_key
+        self._on_change(self.parent)
 
         valid, message = self._check_validity()
         if not valid:
             self._to_state = old_to_state
             self._to_key = old_to_key
+            self._on_change(self.parent)
             raise ValueError("The data flow target could not be changed: {0}".format(message))
 
     @property

@@ -93,6 +93,12 @@ class StateElement(Observable, YAMLObject, JSONObject, Hashable):
     def __lt__(self, other):
         return self.__cmp__(other) < 0
 
+    def _on_change(self, parent):
+        """Hook for derived classes, called with the parent state after a property was changed
+
+        :param rafcon.core.states.state.State parent: Current or previous parent state, can be None
+        """
+
     @property
     def parent(self):
         """Getter for the parent state of the state element
@@ -112,14 +118,17 @@ class StateElement(Observable, YAMLObject, JSONObject, Hashable):
 
         :param rafcon.core.states.state.State parent: Parent state or None
         """
+        old_parent = self.parent
         if parent is None:
             self._parent = None
+            self._on_change(old_parent)
         else:
             from rafcon.core.states.state import State
             assert isinstance(parent, State)
 
-            old_parent = self.parent
             self._parent = ref(parent)
+            self._on_change(old_parent)
+            self._on_change(parent)
 
             valid, message = self._check_validity()
             if not valid:
@@ -178,10 +187,12 @@ class StateElement(Observable, YAMLObject, JSONObject, Hashable):
         assert isinstance(property_name, str)
         old_value = getattr(self, property_name)
         setattr(self, property_name, value)
+        self._on_change(self.parent)
 
         valid, message = self._check_validity()
         if not valid:
             setattr(self, property_name, old_value)
+            self._on_change(self.parent)
             class_name = self.__class__.__name__
             raise ValueError("The {2}'s '{0}' could not be changed: {1}".format(property_name[1:], message, class_name))
 

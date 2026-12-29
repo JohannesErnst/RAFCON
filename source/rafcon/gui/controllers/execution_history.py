@@ -448,9 +448,8 @@ class ExecutionHistoryTreeController(ExtendedController):
                 self.parent.focus_notebook_page_of_controller(self)
 
         if state_machine_execution_engine.status.execution_mode is not StateMachineExecutionStatus.STARTED:
-            if not self.model.selected_state_machine_id == self.model.state_machine_manager.active_state_machine_id:
-                pass
-            else:
+            # When the execution has finished, the core may already have reset the active state machine
+            if self.model.state_machine_manager.active_state_machine_id in (None, self.model.selected_state_machine_id):
                 self.update()
 
     def clean_history(self, widget, event=None):

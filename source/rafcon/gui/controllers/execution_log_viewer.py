@@ -11,13 +11,13 @@
 # example basictreeview.py
 
 from gi.repository import Gtk
-from gi.repository import Gdk
 from gi.repository import GObject
 import dbm
 import shelve
 
 import rafcon.utils.execution_log as log_helper
 from rafcon.gui.controllers.utils.extended_controller import ExtendedController
+from rafcon.gui.helpers.events import connect_mouse_press, LEFT_BUTTON
 
 from rafcon.utils import log
 
@@ -68,7 +68,7 @@ class ExecutionLogTreeController(ExtendedController):
                 elements = new_elements
 
         view.tree_view.get_selection().connect('changed', self.on_treeview_selection_changed)
-        view.tree_view.connect('button_press_event', self.mouse_click)
+        connect_mouse_press(view.tree_view, self.mouse_click)
 
         # optional select a element of generated tree
         if self.run_id_to_select in self.item_iter:
@@ -124,12 +124,12 @@ class ExecutionLogTreeController(ExtendedController):
         self.view.text_view.get_buffer().set_text(pp.pformat(item))
 
     def mouse_click(self, widget, event=None):
-        if event.type == Gdk.EventType._2BUTTON_PRESS:
+        if event.is_double_click:
             return self._handle_double_click(event)
 
     def _handle_double_click(self, event):
         """ Double click with left mouse button focuses the state and toggles the collapse status"""
-        if event.get_button()[1] == 1:  # Left mouse button
+        if event.button == LEFT_BUTTON:  # Left mouse button
             path_info = self.view.tree_view.get_path_at_pos(int(event.x), int(event.y))
             if path_info:  # Valid entry was clicked on
                 path = path_info[0]

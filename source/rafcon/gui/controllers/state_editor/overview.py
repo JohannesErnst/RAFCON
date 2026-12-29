@@ -21,7 +21,6 @@
 
 from gi.repository import GLib
 from gi.repository import Gtk
-from gi.repository import Gdk
 from gi.repository import GObject
 
 from rafcon.core.states.barrier_concurrency_state import BarrierConcurrencyState, DeciderState
@@ -33,6 +32,7 @@ from rafcon.core.singleton import state_machine_execution_engine
 from rafcon.gui.controllers.utils.extended_controller import ExtendedController
 import rafcon.gui.helpers.state_machine as gui_helper_state_machine
 import rafcon.gui.singleton as gui_singletons
+from rafcon.gui.helpers.events import connect_focus_out, connect_key_press
 from rafcon.gui.models.signals import MetaSignalMsg
 from rafcon.gui.models import AbstractStateModel, LibraryStateModel
 from rafcon.gui.views.state_editor.overview import StateOverviewView
@@ -80,8 +80,8 @@ class StateOverviewController(ExtendedController):
         super(StateOverviewController, self).register_view(view)
         self.allowed_state_classes = self.get_allowed_state_classes(self.model.state)
 
-        view['entry_name'].connect('focus-out-event', self.on_focus_out)
-        view['entry_name'].connect('key-press-event', self.check_for_enter)
+        connect_focus_out(view['entry_name'], self.on_focus_out)
+        connect_key_press(view['entry_name'], self.check_for_enter)
         if self.model.state.name:
             view['entry_name'].set_text(self.model.state.name)
         view['label_id_value'].set_text(self.model.state.state_id)
@@ -227,7 +227,7 @@ class StateOverviewController(ExtendedController):
         if self.view is not None and info['method_name'] == 'name':
             self.view['entry_name'].set_text(self.model.state.name)
 
-    def on_focus_out(self, entry, event):
+    def on_focus_out(self, entry):
         self.change_name(entry.get_text())
 
     def change_name(self, new_name):
@@ -268,6 +268,5 @@ class StateOverviewController(ExtendedController):
         del on_change
 
     def check_for_enter(self, entry, event):
-        key_name = Gdk.keyval_name(event.keyval)
-        if key_name in ["Return", "KP_Enter"]:
+        if event.key_name in ["Return", "KP_Enter"]:
             self.change_name(entry.get_text())

@@ -178,10 +178,11 @@ class Editor:
 
     # other widgets
 
-    def get_first_row(self, tree_view):
-        """Show the tree view and get the position of its first row"""
+    def get_row(self, tree_view, row=0):
+        """Show the tree view and get the position of one of its rows at the top level"""
+        from gi.repository import Gtk
+
         def show():
-            from gi.repository import Gtk
             child, parent = tree_view, tree_view.get_parent()
             while parent:
                 if isinstance(parent, Gtk.Notebook):
@@ -190,7 +191,7 @@ class Editor:
 
         def calculate():
             _, x, y = tree_view.get_bin_window().get_origin()
-            area = tree_view.get_cell_area(tree_view.get_model().get_path(tree_view.get_model().get_iter_first()), None)
+            area = tree_view.get_cell_area(Gtk.TreePath.new_from_indices([row]), None)
             return x + 40, y + area.y + area.height / 2
         self.gui(show)
         self.update()

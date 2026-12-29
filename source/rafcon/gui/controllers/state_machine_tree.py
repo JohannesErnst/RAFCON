@@ -21,7 +21,6 @@
 
 from gi.repository import GObject
 from gi.repository import Gtk
-from gi.repository import Gdk
 from functools import partial
 
 from rafcon.core.states.state import State
@@ -31,6 +30,7 @@ from rafcon.gui.clipboard import global_clipboard
 from rafcon.gui.controllers.right_click_menu.state import StateMachineTreeRightClickMenuController
 from rafcon.gui.controllers.utils.tree_view_controller import TreeViewController
 import rafcon.gui.helpers.state_machine as gui_helper_state_machine
+from rafcon.gui.helpers.events import connect_mouse_press, LEFT_BUTTON
 from rafcon.gui.helpers.label import react_to_event
 from rafcon.gui.models import ContainerStateModel, LibraryStateModel, AbstractStateModel
 from rafcon.gui.models.state_machine_manager import StateMachineManagerModel
@@ -82,7 +82,7 @@ class StateMachineTreeController(TreeViewController):
     def register_view(self, view):
         """Called when the view was registered"""
         super(StateMachineTreeController, self).register_view(view)
-        self.view.connect('button_press_event', self.mouse_click)
+        connect_mouse_press(self.view, self.mouse_click)
         self.view_is_registered = True
         self.update(with_expand=True)
 
@@ -485,12 +485,12 @@ class StateMachineTreeController(TreeViewController):
             return None, set()
 
     def mouse_click(self, widget, event=None):
-        if event.type == Gdk.EventType._2BUTTON_PRESS:
+        if event.is_double_click:
             return self._handle_double_click(event)
 
     def _handle_double_click(self, event):
         """ Double click with left mouse button focuses the state and toggles the collapse status"""
-        if event.get_button()[1] == 1:  # Left mouse button
+        if event.button == LEFT_BUTTON:  # Left mouse button
             path_info = self.tree_view.get_path_at_pos(int(event.x), int(event.y))
             if path_info:  # Valid entry was clicked on
                 path = path_info[0]

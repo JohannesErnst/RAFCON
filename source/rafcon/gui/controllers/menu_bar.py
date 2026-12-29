@@ -24,7 +24,6 @@
 import os
 
 from gi.repository import Gtk
-from gi.repository import Gdk
 from functools import partial
 
 from rafcon.core.singleton import state_machine_manager, library_manager
@@ -34,6 +33,7 @@ from rafcon.gui import singleton as gui_singletons
 from rafcon.gui.config import global_gui_config
 from rafcon.gui.controllers.preferences_window import PreferencesWindowController
 from rafcon.gui.controllers.utils.extended_controller import ExtendedController
+from rafcon.gui.helpers.events import connect_key_press
 from rafcon.gui.models.abstract_state import AbstractStateModel
 from rafcon.gui.runtime_config import global_runtime_config
 from rafcon.gui.utils import constants
@@ -170,7 +170,7 @@ class MenuBarController(ExtendedController):
         self.connect_button_to_function('step_out', 'activate', self.on_step_out_activate)
         self.connect_button_to_function('backward_step', 'activate', self.on_backward_step_activate)
         self.connect_button_to_function('about', 'activate', self.on_about_activate)
-        self.full_screen_window.connect('key_press_event', self.on_escape_key_press_event_leave_full_screen)
+        connect_key_press(self.full_screen_window, self.on_escape_key_press_event_leave_full_screen)
         self.view['menu_edit'].connect('select', self.check_edit_menu_items_status)
         self.registered_view = True
         self._update_recently_opened_state_machines()
@@ -249,8 +249,7 @@ class MenuBarController(ExtendedController):
         return True
 
     def on_escape_key_press_event_leave_full_screen(self, widget, event):
-        keyname = Gdk.keyval_name(event.keyval)
-        if keyname == "Escape" and 'fullscreen' in self.full_screen_window.get_window().get_state().value_nicks:
+        if event.key_name == "Escape" and 'fullscreen' in self.full_screen_window.get_window().get_state().value_nicks:
             self.view["full_screen"].set_active(False)
             return True
 

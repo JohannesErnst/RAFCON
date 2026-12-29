@@ -30,6 +30,7 @@ from functools import partial
 from rafcon.core.states.library_state import LibraryState
 from rafcon.core.storage import storage
 from rafcon.gui.config import global_gui_config
+from rafcon.gui.helpers.events import connect_mouse_press, LEFT_BUTTON, RIGHT_BUTTON
 from rafcon.gui.runtime_config import global_runtime_config
 from rafcon.gui.controllers.utils.extended_controller import ExtendedController
 from rafcon.gui.models.library_manager import LibraryManagerModel
@@ -82,7 +83,7 @@ class LibraryTreeController(ExtendedController):
 
     def register_view(self, view):
         super(LibraryTreeController, self).register_view(view)
-        self.view.connect('button_press_event', self.mouse_click)
+        connect_mouse_press(self.view, self.mouse_click)
 
         self.view.connect("drag-data-get", self.on_drag_data_get)
         self.view.connect("drag-begin", self.on_drag_begin)
@@ -144,7 +145,7 @@ class LibraryTreeController(ExtendedController):
 
     def mouse_click(self, widget, event=None):
         # Double click with left mouse button
-        if event.type == Gdk.EventType._2BUTTON_PRESS and event.get_button()[1] == 1:
+        if event.is_double_click_of(LEFT_BUTTON):
             (model, row) = self.view.get_selection().get_selected()
             if isinstance(model[row][self.ITEM_STORAGE_ID], dict):  # double click on folder, not library
                 state_row_path = model.get_path(row)
@@ -171,7 +172,7 @@ class LibraryTreeController(ExtendedController):
             return True
 
         # Single right click
-        if event.type == Gdk.EventType.BUTTON_PRESS and event.get_button()[1] == 3:
+        if event.is_click(RIGHT_BUTTON):
 
             x = int(event.x)
             y = int(event.y)

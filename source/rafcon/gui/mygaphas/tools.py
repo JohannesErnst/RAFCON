@@ -21,6 +21,7 @@ import gaphas.tool
 
 from rafcon.gui.controllers.right_click_menu.state import StateRightClickMenuGaphas
 import rafcon.gui.helpers.state_machine as gui_helper_state_machine
+from rafcon.gui.helpers.events import MouseEvent
 from rafcon.gui.mygaphas.aspect import HandleInMotion
 from rafcon.gui.mygaphas.items.connection import ConnectionView, TransitionPlaceholderView, DataFlowPlaceholderView, \
     TransitionView, DataFlowView
@@ -1037,4 +1038,4 @@ class RightClickTool(gaphas.tool.ItemTool):
         self.sm_right_click_menu = StateRightClickMenuGaphas()
 
     def on_button_press(self, event):
-        self.sm_right_click_menu.mouse_click(None, event)
+        self.sm_right_click_menu.mouse_click(None, MouseEvent.from_gdk_event(event))

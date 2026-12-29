@@ -15,6 +15,7 @@
 from gi.repository import Gtk
 from gi.repository import GtkSource
 
+from rafcon.gui.helpers.events import connect_key_press
 from rafcon.gui.utils import constants
 from rafcon.gui.helpers import label
 from rafcon.gui.views.utils.editor import EditorView
@@ -77,7 +78,7 @@ class SourceEditorView(EditorView):
         # observe key press events to adapt pane position
         # Note: -> changed is not used because it is creating glib segfaults
         if self.spacer_frame is not None:
-            self.textview.connect("key-press-event", self.on_text_view_event)
+            connect_key_press(self.textview, self.on_text_view_event)
 
     def on_draw(self, widget, event):
         if self.run_with_spacer:

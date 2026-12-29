@@ -106,10 +106,10 @@ def popup_menu(menu, event):
     """Show a menu with all its items at the position of the mouse pointer
 
     :param Gtk.Menu menu: The menu to be shown
-    :param Gdk.Event event: The mouse event which opens the menu
+    :param MouseEvent event: The mouse event which opens the menu
     """
     menu.show_all()
-    menu.popup_at_pointer(event)
+    menu.popup_at_pointer(None)  # GTK takes the position from the event that is currently handled
 
 
 def create_menu_item(label_text="", icon_code=constants.BUTTON_COPY, callback=None, callback_args=(),

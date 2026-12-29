@@ -48,6 +48,7 @@ from rafcon.gui.controllers.tool_bar import ToolBarController
 from rafcon.gui.controllers.execution_ticker import ExecutionTickerController
 from rafcon.gui.controllers.undocked_window import UndockedWindowController
 from rafcon.gui.controllers.utils.extended_controller import ExtendedController
+from rafcon.gui.helpers.events import connect_key_press, connect_key_release, connect_mouse_release
 from rafcon.gui.views.main_window import MainWindowView
 import rafcon.gui.helpers.label as gui_helper_label
 from rafcon.gui.models.state_machine_manager import StateMachineManagerModel
@@ -251,8 +252,8 @@ class MainWindowController(ExtendedController):
         super(MainWindowController, self).register_view(view)
         self.register_actions(self.shortcut_manager)
 
-        self.view.get_parent_widget().connect("key-press-event", self._on_key_press)
-        self.view.get_parent_widget().connect("key-release-event", self._on_key_release)
+        connect_key_press(self.view.get_parent_widget(), self._on_key_press)
+        connect_key_release(self.view.get_parent_widget(), self._on_key_release)
 
         # using helper function to connect functions to GUI elements to be able to access the handler id later on
 
@@ -320,9 +321,9 @@ class MainWindowController(ExtendedController):
         view.console_window.get_parent_widget().connect("configure-event", self.update_widget_runtime_config, "CONSOLE_WINDOW")
 
         # save pane positions in the runtime config on every change
-        view['top_level_h_pane'].connect("button-release-event", self.update_widget_runtime_config, "LEFT_BAR_DOCKED")
-        view['right_h_pane'].connect("button-release-event", self.update_widget_runtime_config, "RIGHT_BAR_DOCKED")
-        view['central_v_pane'].connect("button-release-event", self.update_widget_runtime_config, "CONSOLE_DOCKED")
+        connect_mouse_release(view['top_level_h_pane'], self.update_widget_runtime_config, "LEFT_BAR_DOCKED")
+        connect_mouse_release(view['right_h_pane'], self.update_widget_runtime_config, "RIGHT_BAR_DOCKED")
+        connect_mouse_release(view['central_v_pane'], self.update_widget_runtime_config, "CONSOLE_DOCKED")
         view['show_search_bar'].connect("toggled", self.update_search_bar_visibility, "TOGGLED")
 
         # hide not usable buttons
@@ -688,17 +689,17 @@ class MainWindowController(ExtendedController):
         In addition, the sidebars are toggled if <Ctrl><Tab> is pressed.
 
         :param Gtk.Widget widget: The main window
-        :param Gdk.Event event: The key press event
+        :param KeyEvent event: The key press event
         """
         self.currently_pressed_keys.add(event.keyval)
-        if event.keyval in [Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab] and event.state & Gdk.ModifierType.CONTROL_MASK:
+        if event.keyval in [Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab] and event.is_control_pressed:
             self.toggle_sidebars()
 
     def _on_key_release(self, widget, event):
         """Updates the currently pressed keys
 
         :param Gtk.Widget widget: The main window
-        :param Gdk.Event event: The key release event
+        :param KeyEvent event: The key release event
         """
         self.currently_pressed_keys.discard(event.keyval)
         

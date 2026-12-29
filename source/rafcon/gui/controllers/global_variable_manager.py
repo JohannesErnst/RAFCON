@@ -27,6 +27,7 @@ from gi.repository import GObject
 
 from rafcon.gui.controllers.utils.tree_view_controller import ListViewController
 from rafcon.gui.controllers.utils.extended_controller import ExtendedController
+from rafcon.gui.helpers.events import connect_key_press
 
 from rafcon.utils import log
 from rafcon.utils import type_helpers
@@ -74,7 +75,7 @@ class GlobalVariableManagerController(ListViewController):
         view['value_text'].set_property('editable', True)
         view['type_text'].set_property('editable', True)
 
-        self.tree_view.connect('key-press-event', self.tree_view_keypress_callback)
+        connect_key_press(self.tree_view, self.tree_view_keypress_callback)
         self._apply_value_on_edited_and_focus_out(view['name_text'], self.apply_new_global_variable_name)
         self._apply_value_on_edited_and_focus_out(view['value_text'], self.apply_new_global_variable_value)
         self._apply_value_on_edited_and_focus_out(view['type_text'], self.apply_new_global_variable_type)

@@ -16,6 +16,7 @@
 from gi.repository import Gtk
 from gi.repository import GObject
 from rafcon.design_patterns.mvc.view import View
+from rafcon.gui.helpers.events import connect_mouse_press, MIDDLE_BUTTON
 
 GObject.signal_new("tab_close_event", Gtk.Notebook, GObject.SignalFlags.RUN_FIRST, None, (int,))
 
@@ -29,7 +30,7 @@ class StatesEditorView(View):
         self.notebook.set_name('states_editor_notebook')
         self.notebook.get_style_context().add_class("secondary")
         self.notebook.show()
-        self.notebook.connect("button_press_event", self.button_released)
+        connect_mouse_press(self.notebook, self.button_released)
         self['notebook'] = self.notebook
 
     def button_released(self, widget, event=None):
@@ -40,6 +41,6 @@ class StatesEditorView(View):
             mouse_x = widget_position.x + x
             mouse_y = widget_position.y + y
             if alloc.x < mouse_x < alloc.x + alloc.width and alloc.y < mouse_y < alloc.y + alloc.height and \
-                    event.get_button()[1] == 2:
+                    event.button == MIDDLE_BUTTON:
                 self.notebook.emit("tab_close_event", i)
                 return

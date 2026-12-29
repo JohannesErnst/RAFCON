@@ -25,7 +25,6 @@
 import os
 from os import path
 from gi.repository import Gtk
-from gi.repository import Gdk
 from gi.repository import GObject
 from threading import RLock
 
@@ -39,6 +38,7 @@ from rafcon.core.execution.execution_status import StateMachineExecutionStatus
 from rafcon.core.states.execution_state import ExecutionState
 
 from rafcon.gui.controllers.utils.extended_controller import ExtendedController
+from rafcon.gui.helpers.events import connect_mouse_press, LEFT_BUTTON, MIDDLE_BUTTON, RIGHT_BUTTON
 from rafcon.gui.helpers.label import create_menu, create_menu_separator, popup_menu
 from rafcon.gui.models.state_machine_manager import StateMachineManagerModel
 from rafcon.gui.views.execution_history import ExecutionHistoryView
@@ -93,7 +93,7 @@ class ExecutionHistoryTreeController(ExtendedController):
 
     def register_view(self, view):
         super(ExecutionHistoryTreeController, self).register_view(view)
-        self.history_tree.connect('button_press_event', self.mouse_click)
+        connect_mouse_press(self.history_tree, self.mouse_click)
         view['reload_button'].connect('clicked', self.reload_history)
         view['clean_button'].connect('clicked', self.clean_history)
         view['open_separately_button'].connect('clicked', self.open_selected_history_separately)
@@ -191,7 +191,7 @@ class ExecutionHistoryTreeController(ExtendedController):
         element.
         """
         # This is left clicking to highlight the state machine in the editor and open hierarchy
-        if event.type == Gdk.EventType._2BUTTON_PRESS and event.get_button()[1] == 1:
+        if event.is_double_click_of(LEFT_BUTTON):
             if not self.check_locked_view():
                 return
             (model, row) = self.history_tree.get_selection().get_selected()
@@ -245,7 +245,7 @@ class ExecutionHistoryTreeController(ExtendedController):
             return True
 
         # This is middle clicking to open externally
-        if event.type == Gdk.EventType.BUTTON_PRESS and event.get_button()[1] == 2:
+        if event.is_click(MIDDLE_BUTTON):
             if not self.check_locked_view():
                 return
             x = int(event.x)
@@ -258,7 +258,7 @@ class ExecutionHistoryTreeController(ExtendedController):
                 self.open_selected_history_separately(None)
 
         # This is right clicking to open more information in popup
-        if event.type == Gdk.EventType.BUTTON_PRESS and event.get_button()[1] == 3:
+        if event.is_click(RIGHT_BUTTON):
             x = int(event.x)
             y = int(event.y)
             pthinfo = self.history_tree.get_path_at_pos(x, y)

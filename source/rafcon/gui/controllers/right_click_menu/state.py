@@ -17,7 +17,6 @@
 
 """
 
-from gi.repository import Gdk
 from gi.repository import GObject
 from functools import partial
 
@@ -30,6 +29,7 @@ from rafcon.gui.clipboard import global_clipboard
 from rafcon.gui.config import global_gui_config
 from rafcon.gui.controllers.utils.extended_controller import ExtendedController
 import rafcon.gui.helpers.state_machine as gui_helper_state_machine
+from rafcon.gui.helpers.events import connect_mouse_press, RIGHT_BUTTON
 from rafcon.gui.helpers.label import append_sub_menu_to_parent_menu, create_check_menu_item, create_menu, \
     create_menu_item, create_menu_separator, popup_menu
 from rafcon.gui.models import AbstractStateModel, ContainerStateModel, LibraryStateModel, ScopedVariableModel, \
@@ -427,7 +427,7 @@ class StateMachineRightClickMenu(object):
 
     def mouse_click(self, widget, event=None):
         from rafcon.gui.models.library_state import LibraryStateModel
-        if event.type == Gdk.EventType.BUTTON_PRESS and event.get_button()[1] == 3:
+        if event.is_click(RIGHT_BUTTON):
             selection = gui_singletons.state_machine_manager_model.get_selected_state_machine_model().selection
             if len(selection) == 1 and len(selection.states) == 1 and \
                     isinstance(selection.get_selected_state(), LibraryStateModel):
@@ -456,7 +456,7 @@ class StateMachineTreeRightClickMenuController(StateMachineRightClickMenuControl
 
     def register_view(self, view):
         ExtendedController.register_view(self, view)
-        view.connect('button_press_event', self.mouse_click)
+        connect_mouse_press(view, self.mouse_click)
 
     def activate_menu(self, event, menu):
         pthinfo = self.view.get_path_at_pos(int(event.x), int(event.y))

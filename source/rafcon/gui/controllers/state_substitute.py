@@ -18,8 +18,8 @@
 """
 
 from gi.repository import Gtk
-from gi.repository import Gdk
 
+from rafcon.gui.helpers.events import LEFT_BUTTON, RIGHT_BUTTON
 from rafcon.gui.views.library_tree import LibraryTreeView
 from rafcon.gui.controllers.library_tree import LibraryTreeController
 from rafcon.gui.utils.dialog import RAFCONButtonDialog
@@ -42,7 +42,7 @@ class StateSubstituteChooseLibraryDialogTreeController(LibraryTreeController):
 
     def mouse_click(self, widget, event=None):
         # Double click with left mouse button
-        if event.type == Gdk.EventType._2BUTTON_PRESS and event.get_button()[1] == 1:
+        if event.is_double_click_of(LEFT_BUTTON):
             (model, row) = self.view.get_selection().get_selected()
             if isinstance(model[row][1], dict):  # double click on folder, not library
                 state_row_path = model.get_path(row)
@@ -56,7 +56,7 @@ class StateSubstituteChooseLibraryDialogTreeController(LibraryTreeController):
             if self.dialog_widget:
                 self.dialog_widget.destroy()
             return True
-        if event.type == Gdk.EventType._2BUTTON_PRESS and event.get_button()[1] == 3:
+        if event.is_double_click_of(RIGHT_BUTTON):
             (model, row) = self.view.get_selection().get_selected()
             if isinstance(model[row][1], dict):  # double click on folder, not library
                 return False

@@ -24,7 +24,6 @@
 import collections
 import copy
 from gi.repository import Gtk
-from gi.repository import Gdk
 
 import rafcon.core.singleton
 from rafcon.core.states.hierarchy_state import HierarchyState
@@ -32,6 +31,7 @@ import rafcon.gui.singleton as gui_singletons
 from rafcon.gui.controllers.utils.extended_controller import ExtendedController
 from rafcon.gui.controllers.graphical_editor_gaphas import GraphicalEditorController as \
     GraphicalEditorGaphasController
+from rafcon.gui.helpers.events import connect_mouse_press, MIDDLE_BUTTON, MouseEvent, RIGHT_BUTTON
 from rafcon.gui.models.state_machine import StateMachineModel, StateMachine
 from rafcon.gui.models.state_machine_manager import StateMachineManagerModel
 from rafcon.gui.utils import constants
@@ -66,9 +66,9 @@ def create_tab_close_button(callback, *additional_parameters):
 def create_tab_header(title, close_callback, right_click_callback, *additional_parameters):
     def handle_click(widget, event, *additional_parameters):
         """Calls `callback` in case the mouse button was pressed"""
-        if event.get_button()[1] == 2 and close_callback:
+        if event.button == MIDDLE_BUTTON and close_callback:
             close_callback(event, *additional_parameters)
-        if event.get_button()[1] == 3 and right_click_callback:
+        if event.button == RIGHT_BUTTON and right_click_callback:
             right_click_callback(event, *additional_parameters)
 
     label = Gtk.Label(label=title)
@@ -80,7 +80,7 @@ def create_tab_header(title, close_callback, right_click_callback, *additional_p
 
     event_box = Gtk.EventBox()
     event_box.set_name("tab_label")  # required for gtkrc
-    event_box.connect('button-press-event', handle_click, *additional_parameters)
+    connect_mouse_press(event_box, handle_click, *additional_parameters)
     event_box.tab_label = label
     event_box.add(hbox)
     event_box.show_all()
@@ -336,9 +336,8 @@ class StateMachinesEditorController(ExtendedController):
         :param state_machine_m: The selected state machine model.
         """
         from rafcon.core.singleton import state_machine_execution_engine, state_machine_manager
-        force = True if event is not None and hasattr(event, 'state') \
-                        and event.get_state() & Gdk.ModifierType.SHIFT_MASK \
-                        and event.get_state() & Gdk.ModifierType.CONTROL_MASK else force
+        if isinstance(event, MouseEvent) and event.is_shift_pressed and event.is_control_pressed:
+            force = True
 
         def remove_state_machine_m():
             state_machine_id = state_machine_m.state_machine.state_machine_id

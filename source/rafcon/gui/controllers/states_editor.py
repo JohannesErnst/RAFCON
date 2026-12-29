@@ -29,6 +29,7 @@ from itertools import chain
 from rafcon.gui.config import global_gui_config
 from rafcon.gui.controllers.state_editor.state_editor import StateEditorController
 from rafcon.gui.controllers.utils.extended_controller import ExtendedController
+from rafcon.gui.helpers.events import connect_mouse_press, MIDDLE_BUTTON
 from rafcon.gui.models import AbstractStateModel, ContainerStateModel, LibraryStateModel
 from rafcon.gui.models.selection import Selection
 from rafcon.gui.models.state_machine_manager import StateMachineManagerModel
@@ -83,7 +84,7 @@ def create_sticky_button(callback, *additional_parameters):
 def create_tab_header(title, close_callback, sticky_callback, *additional_parameters):
     def handle_middle_click(widget, event, callback, *additional_parameters):
         """Calls `callback` in case the middle mouse button was pressed"""
-        if event.get_button()[1] == 2 and callback:
+        if event.button == MIDDLE_BUTTON and callback:
             callback(event, *additional_parameters)
 
     sticky_button = None
@@ -101,7 +102,7 @@ def create_tab_header(title, close_callback, sticky_callback, *additional_parame
 
     event_box = Gtk.EventBox()
     event_box.set_name("tab_label")  # required for gtkrc
-    event_box.connect('button-press-event', handle_middle_click, close_callback, *additional_parameters)
+    connect_mouse_press(event_box, handle_middle_click, close_callback, *additional_parameters)
     event_box.tab_label = label
     event_box.add(hbox)
     event_box.show_all()

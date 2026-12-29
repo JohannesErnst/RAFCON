@@ -26,6 +26,7 @@ from rafcon.core.states.execution_state import ExecutionState
 from rafcon.core.states.hierarchy_state import HierarchyState
 from rafcon.core.states.preemptive_concurrency_state import PreemptiveConcurrencyState
 from rafcon.gui.controllers.utils.extended_controller import ExtendedController
+from rafcon.gui.helpers.events import connect_mouse_motion, connect_mouse_release
 from rafcon.utils import log
 
 logger = log.get_logger(__name__)
@@ -46,8 +47,8 @@ class StateIconController(ExtendedController):
         self.view.connect("drag-data-get", self.on_drag_data_get)
         self.view.connect("drag-begin", self.on_drag_begin)
         self.view.connect("drag-end", self.on_drag_end)
-        self.view.connect("button-release-event", self.on_mouse_click)
-        self.view.connect("motion-notify-event", self.on_mouse_motion)
+        connect_mouse_release(self.view, self.on_mouse_click)
+        connect_mouse_motion(self.view, self.on_mouse_motion)
 
     def on_drag_data_get(self, widget, context, data, info, time):
         """dragged state is inserted and its state_id sent to the receiver
@@ -82,7 +83,7 @@ class StateIconController(ExtendedController):
         """state insertion on mouse click
 
         :param widget:
-        :param Gdk.Event event: mouse click event
+        :param MouseEvent event: mouse click event
         """
         import rafcon.gui.helpers.state_machine as gui_helper_state_machine
         if self.view.get_path_at_pos(int(event.x), int(event.y)) is not None \
@@ -93,7 +94,7 @@ class StateIconController(ExtendedController):
         """selection on mouse over
 
         :param widget:
-        :param Gdk.Event event: mouse motion event
+        :param MouseEvent event: mouse motion event
         """
         path = self.view.get_path_at_pos(int(event.x), int(event.y))
         if path is not None:

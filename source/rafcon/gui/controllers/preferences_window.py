@@ -18,12 +18,12 @@
 
 """
 from gi.repository import Gtk
-from gi.repository import Gdk
 from gi.repository import GObject
 import yaml_configuration.config
 from os.path import dirname
 
 from rafcon.gui.controllers.utils.extended_controller import ExtendedController
+from rafcon.gui.helpers.events import connect_mouse_press, LEFT_BUTTON
 from rafcon.gui.helpers.label import react_to_event
 from rafcon.gui.models.config_model import ConfigModel
 from rafcon.gui.views.preferences_window import PreferencesWindowView
@@ -88,10 +88,10 @@ class PreferencesWindowController(ExtendedController):
         self.view['add_library_button'].connect('clicked', self._on_add_library)
         self.view["remove_library_button"].connect('clicked', self._on_remove_library)
 
-        self.view['config_tree_view'].connect("button_press_event", self._on_row_clicked_trigger_toggle_of_boolean,
-                                              self.core_config_model, self.core_list_store)
-        self.view['gui_tree_view'].connect("button_press_event", self._on_row_clicked_trigger_toggle_of_boolean,
-                                           self.gui_config_model, self.gui_list_store)
+        connect_mouse_press(self.view['config_tree_view'], self._on_row_clicked_trigger_toggle_of_boolean,
+                            self.core_config_model, self.core_list_store)
+        connect_mouse_press(self.view['gui_tree_view'], self._on_row_clicked_trigger_toggle_of_boolean,
+                            self.gui_config_model, self.gui_list_store)
 
         self.view['core_config_value_renderer'].set_property('editable', True)
         self.view['core_config_value_renderer'].connect('edited', self._on_config_value_changed, self.core_config_model,
@@ -356,7 +356,7 @@ class PreferencesWindowController(ExtendedController):
 
     def _on_row_clicked_trigger_toggle_of_boolean(self, widget, event, config_model, list_store):
         # click with left mouse button
-        if event.type == Gdk.EventType.BUTTON_PRESS and event.get_button()[1] == 1:
+        if event.is_click(LEFT_BUTTON):
             x = int(event.x)
             y = int(event.y)
             pthinfo = widget.get_path_at_pos(x, y)

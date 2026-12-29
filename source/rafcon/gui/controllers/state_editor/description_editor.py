@@ -21,6 +21,7 @@ from rafcon.core.states.library_state import LibraryState
 
 from rafcon.gui.controllers.utils.editor import EditorController
 
+from rafcon.gui.helpers.events import connect_focus_out
 from rafcon.gui.helpers.label import react_to_event
 from rafcon.utils import log
 
@@ -50,7 +51,7 @@ class DescriptionEditorController(EditorController):
             view.textview.get_buffer().set_text(description)
             view.textview.set_editable(False)
         else:
-            view.textview.connect('focus-out-event', self.on_focus_out)
+            connect_focus_out(view.textview, self.on_focus_out)
 
     def register_actions(self, shortcut_manager):
         """Register callback methods for triggered actions

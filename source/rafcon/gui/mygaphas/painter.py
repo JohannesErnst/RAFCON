@@ -100,7 +100,7 @@ class CornerHandlePainter(ItemPaintHovered):
         self._paint_guides(context)
 
 
-@PaintHovered.when_type(StateView)
+@PaintHovered.register(StateView)
 class StateCornerHandlePainter(CornerHandlePainter):
     """ Draw corner handles of StateViews """
 
@@ -108,7 +108,7 @@ class StateCornerHandlePainter(CornerHandlePainter):
     border_color = gui_config.gtk_colors['STATE_RESIZE_HANDLE_BORDER']
 
 
-@PaintHovered.when_type(NameView)
+@PaintHovered.register(NameView)
 class NameCornerHandlePainter(CornerHandlePainter):
     """ Draw corner handles of NameViews """
 
@@ -116,7 +116,7 @@ class NameCornerHandlePainter(CornerHandlePainter):
     border_color = gui_config.gtk_colors['NAME_RESIZE_HANDLE_BORDER']
 
 
-@PaintHovered.when_type(ConnectionView)
+@PaintHovered.register(ConnectionView)
 class LineSegmentPainter(ItemPaintHovered):
     """
     This painter draws pseudo-handles on gaphas.item.Line objects. Each

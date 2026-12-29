@@ -43,6 +43,7 @@ def open_folder(query, default_path=None):
     :rtype: str
     """
     from gi.repository import Gtk
+    from rafcon.gui.utils.dialog import run_dialog
     from os.path import expanduser, pathsep, dirname, isdir
     from rafcon.gui.singleton import main_window_controller
     from rafcon.gui.runtime_config import global_runtime_config
@@ -56,8 +57,8 @@ def open_folder(query, default_path=None):
 
     dialog = Gtk.FileChooserDialog(title=query, transient_for=None,
                                    action=Gtk.FileChooserAction.SELECT_FOLDER)
-    dialog.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
-                       Gtk.STOCK_OPEN, Gtk.ResponseType.OK)
+    dialog.add_buttons(_("Cancel"), Gtk.ResponseType.CANCEL,
+                       _("Open"), Gtk.ResponseType.OK)
     # Allows confirming with Enter and double-click
     dialog.set_default_response(Gtk.ResponseType.OK)
     if main_window_controller:
@@ -71,7 +72,7 @@ def open_folder(query, default_path=None):
     # Add library roots to list of shortcut folders
     add_library_root_path_to_shortcut_folders_of_dialog(dialog)
 
-    response = dialog.run()
+    response = run_dialog(dialog)
 
     if response != Gtk.ResponseType.OK:
         dialog.destroy()
@@ -108,6 +109,7 @@ def create_folder(query, default_name=None, default_path=None, current_folder=No
     :rtype: str
     """
     from gi.repository import Gtk
+    from rafcon.gui.utils.dialog import run_dialog
     from os.path import expanduser, dirname, join, exists, isdir
     from rafcon.core.storage.storage import STATEMACHINE_FILE
     from rafcon.gui.singleton import main_window_controller
@@ -123,8 +125,8 @@ def create_folder(query, default_name=None, default_path=None, current_folder=No
 
     dialog = Gtk.FileChooserDialog(title=query, transient_for=None,
                                    action=Gtk.FileChooserAction.CREATE_FOLDER)
-    dialog.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
-                       Gtk.STOCK_OPEN, Gtk.ResponseType.OK)
+    dialog.add_buttons(_("Cancel"), Gtk.ResponseType.CANCEL,
+                       _("Open"), Gtk.ResponseType.OK)
     # dialog.add_buttons(Gtk.ButtonsType.OK_CANCEL)
     # Allows confirming with Enter and double-click
     dialog.set_default_response(Gtk.ResponseType.OK)
@@ -143,7 +145,7 @@ def create_folder(query, default_name=None, default_path=None, current_folder=No
     # Run until the desired folder is found (warn if files are deleted)
     confirmed = 0
     while not confirmed:
-        response = dialog.run()
+        response = run_dialog(dialog)
 
         # Exit without saving
         if response != Gtk.ResponseType.OK:
@@ -160,7 +162,7 @@ def create_folder(query, default_name=None, default_path=None, current_folder=No
         parent_folder_path = os.path.dirname(path)
         if 'statemachine.json' in os.listdir(parent_folder_path):
             popup = Gtk.Dialog(title='Invalid state machine path', transient_for=dialog, flags=0)
-            popup.add_buttons(Gtk.STOCK_OK, Gtk.ResponseType.ACCEPT)
+            popup.add_buttons(_("OK"), Gtk.ResponseType.ACCEPT)
             text = 'You are trying to save the state machine inside another state machine:\n'\
                    '"{}"\n\n'\
                    'This would lead to an invalid library path structure.\n'\
@@ -171,10 +173,10 @@ def create_folder(query, default_name=None, default_path=None, current_folder=No
             label.set_margin_end(20)
             label.set_margin_top(15)
             label.set_margin_bottom(15)
-            popup.vbox.pack_start(label, True, True, 0)
+            popup.get_content_area().pack_start(label, True, True, 0)
             label.show()
             popup.set_transient_for(dialog)
-            response = popup.run()
+            response = run_dialog(popup)
             popup.destroy()
 
             # Delete the folder that was created during selection
@@ -190,7 +192,7 @@ def create_folder(query, default_name=None, default_path=None, current_folder=No
         if files_in_path:
             path_list = path.split('/')
             popup = Gtk.Dialog(title='Path confirmation', transient_for=dialog, flags=0)
-            popup.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.REJECT, Gtk.STOCK_OK, Gtk.ResponseType.ACCEPT)
+            popup.add_buttons(_("Cancel"), Gtk.ResponseType.REJECT, _("OK"), Gtk.ResponseType.ACCEPT)
             text = 'Do you want to choose "{}" as a root folder?\n'\
                    'The {} file(s)/folder(s) inside will be deleted!'\
                    .format(path_list[-1], len(files_in_path))
@@ -199,10 +201,10 @@ def create_folder(query, default_name=None, default_path=None, current_folder=No
             label.set_margin_end(20)
             label.set_margin_top(15)
             label.set_margin_bottom(15)
-            popup.vbox.pack_start(label, True, True, 0)
+            popup.get_content_area().pack_start(label, True, True, 0)
             label.show()
             popup.set_transient_for(dialog)
-            response = popup.run()
+            response = run_dialog(popup)
             popup.destroy()
 
             if not response == Gtk.ResponseType.ACCEPT:
@@ -241,6 +243,7 @@ def save_folder(query, default_name=None):
     """
     from os.path import expanduser, dirname, join, exists, isdir
     from gi.repository import Gtk
+    from rafcon.gui.utils.dialog import run_dialog
     from rafcon.core.storage.storage import STATEMACHINE_FILE
     from rafcon.gui.singleton import main_window_controller
     from rafcon.gui.runtime_config import global_runtime_config
@@ -255,8 +258,8 @@ def save_folder(query, default_name=None):
 
     dialog = Gtk.FileChooserDialog(title=query, transient_for=None,
                                    action=Gtk.FileChooserAction.SAVE)
-    dialog.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
-                       Gtk.STOCK_OPEN, Gtk.ResponseType.OK)
+    dialog.add_buttons(_("Cancel"), Gtk.ResponseType.CANCEL,
+                       _("Open"), Gtk.ResponseType.OK)
     # Allows confirming with Enter and double-click
     dialog.set_default_response(Gtk.ResponseType.OK)
     if main_window_controller:
@@ -269,7 +272,7 @@ def save_folder(query, default_name=None):
     # Add library roots to list of shortcut folders
     add_library_root_path_to_shortcut_folders_of_dialog(dialog)
 
-    response = dialog.run()
+    response = run_dialog(dialog)
 
     if response != Gtk.ResponseType.OK:
         dialog.destroy()
@@ -291,10 +294,11 @@ def show_notice(query, custom_buttons=None):
     :param list(tuple(str, int)) custom_buttons: The custom buttons
     """
     from gi.repository import Gtk
+    from rafcon.gui.utils.dialog import run_dialog
     from rafcon.gui.helpers.label import set_button_children_size_request
     from rafcon.gui.singleton import main_window_controller
     from xml.sax.saxutils import escape
-    dialog = Gtk.MessageDialog(flags=Gtk.DialogFlags.MODAL, type=Gtk.MessageType.INFO, buttons=Gtk.ButtonsType.OK)
+    dialog = Gtk.MessageDialog(modal=True, message_type=Gtk.MessageType.INFO, buttons=Gtk.ButtonsType.OK)
     if custom_buttons is not None:
         for text, id in custom_buttons:
             dialog.add_button(text, id)
@@ -302,7 +306,7 @@ def show_notice(query, custom_buttons=None):
         dialog.set_transient_for(main_window_controller.view.get_parent_widget())
     dialog.set_markup(escape(query))
     set_button_children_size_request(dialog)
-    response = dialog.run()
+    response = run_dialog(dialog)
     dialog.destroy()
     return response
 

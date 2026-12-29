@@ -116,6 +116,54 @@ def test_dialog_test(gui):
     gui(dialog_window.destroy)
 
 
+def test_run_dialog(gui):
+    from gi.repository import GLib, Gtk
+    from rafcon.gui.utils import dialog
+
+    def run(action, create=lambda: Gtk.Dialog(title="test")):
+        window = create()
+        states = []
+
+        def act():
+            states.append((window.get_visible(), window.get_modal()))
+            action(window)
+        GLib.idle_add(act)
+        response = window.run() if isinstance(window, dialog.RAFCONMessageDialog) else dialog.run_dialog(window)
+        assert states == [(True, True)]
+        return window, response
+
+    def respond(window):
+        window.response(3)
+
+    window, response = gui(run, respond)
+    assert response == 3
+    assert gui(window.get_visible) and not gui(window.get_modal)  # to be destroyed by the caller
+    gui(window.destroy)
+
+    # nested dialogs
+    def run_inner(outer):
+        inner, inner_response = run(lambda window: window.response(4))
+        inner.destroy()
+        outer.response(inner_response + 1)
+    window, response = gui(run, run_inner)
+    assert response == 5
+    gui(window.destroy)
+
+    # closed by the user, the dialog can be used again
+    window, response = gui(run, lambda window: window.close())
+    assert response == Gtk.ResponseType.DELETE_EVENT
+    assert gui(run, respond, lambda: window)[1] == 3
+    gui(window.destroy)
+
+    assert gui(run, lambda window: window.hide())[1] == Gtk.ResponseType.NONE
+    assert gui(run, lambda window: window.destroy())[1] == Gtk.ResponseType.NONE
+
+    window, response = gui(run, lambda window: window.buttons[1].clicked(),
+                           lambda: dialog.RAFCONButtonDialog("text", ["first", "second"]))
+    assert response == 2
+    gui(window.destroy)
+
+
 # def test_dialog_test(caplog):
 #     testing_utils.dummy_gui(None)
 #

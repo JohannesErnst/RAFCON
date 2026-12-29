@@ -61,6 +61,8 @@ def test_gui_open_folder(monkeypatch):
     testing_utils.dummy_gui(None)
     print("execute test_gui_open_folder")
     import rafcon.gui.interface as gui_interface
+    from rafcon.utils.i18n import setup_l10n
+    setup_l10n()
     import gi
     gi.require_version('Gtk', '3.0')
     from gi.repository import Gtk
@@ -72,10 +74,13 @@ def test_gui_open_folder(monkeypatch):
         """
         pass
 
+    responses = {}
+    monkeypatch.setattr("rafcon.gui.utils.dialog.run_dialog", lambda dialog: responses[type(dialog)])
+
     # prepare FileChooserDialog for monkey-patching
     monkeypatch.setattr(Gtk, "FileChooserDialog", PatchedFileChooserDialog)
-    # replaces run by an expression that returns Gtk.ResponseType.OK
-    monkeypatch.setattr(Gtk.FileChooserDialog, 'run', lambda _: Gtk.ResponseType.OK)
+    # responds with Gtk.ResponseType.OK
+    responses[PatchedFileChooserDialog] = Gtk.ResponseType.OK
     # replaces get_filename by an expression that returns "/tmp"
     monkeypatch.setattr(Gtk.FileChooserDialog, 'get_filename', lambda _: "/tmp")
 
@@ -84,8 +89,8 @@ def test_gui_open_folder(monkeypatch):
     # Return user input despite default path given
     assert gui_interface.open_folder("query", "/home") == "/tmp"
 
-    # replaces run by an expression that returns Gtk.ResponseType.CANCEL
-    monkeypatch.setattr(Gtk.FileChooserDialog, 'run', lambda _: Gtk.ResponseType.CANCEL)
+    # responds with Gtk.ResponseType.CANCEL
+    responses[PatchedFileChooserDialog] = Gtk.ResponseType.CANCEL
 
     # Return None if no user input and no default path
     assert gui_interface.open_folder("query") is None
@@ -100,6 +105,8 @@ def test_gui_create_folder(monkeypatch):
     testing_utils.dummy_gui(None)
     print("execute test_gui_create_folder")
     import rafcon.gui.interface as gui_interface
+    from rafcon.utils.i18n import setup_l10n
+    setup_l10n()
     import gi
     gi.require_version('Gtk', '3.0')
     from gi.repository import Gtk
@@ -111,10 +118,13 @@ def test_gui_create_folder(monkeypatch):
         """
         pass
 
+    responses = {}
+    monkeypatch.setattr("rafcon.gui.utils.dialog.run_dialog", lambda dialog: responses[type(dialog)])
+
     # prepare FileChooserDialog for monkey-patching
     monkeypatch.setattr(Gtk, "FileChooserDialog", PatchedFileChooserDialog)
-    # replaces run by an expression that returns Gtk.ResponseType.OK
-    monkeypatch.setattr(Gtk.FileChooserDialog, 'run', lambda _: Gtk.ResponseType.OK)
+    # responds with Gtk.ResponseType.OK
+    responses[PatchedFileChooserDialog] = Gtk.ResponseType.OK
     # replaces get_filename by an expression that returns "/tmp"
     monkeypatch.setattr(Gtk.FileChooserDialog, 'get_filename', lambda _: RAFCON_TEMP_PATH_TEST_BASE)
 
@@ -127,8 +137,8 @@ def test_gui_create_folder(monkeypatch):
 
     # prepare Dialog for monkey-patching
     monkeypatch.setattr(Gtk, "Dialog", PatchedConfirmDialog)
-    # replaces run by an expression that returns Gtk.ResponseType.ACCEPT
-    monkeypatch.setattr(Gtk.Dialog, 'run', lambda _: Gtk.ResponseType.ACCEPT)
+    # responds with Gtk.ResponseType.ACCEPT
+    responses[PatchedConfirmDialog] = Gtk.ResponseType.ACCEPT
 
     # Return user input
     assert gui_interface.create_folder("query") == RAFCON_TEMP_PATH_TEST_BASE
@@ -136,8 +146,8 @@ def test_gui_create_folder(monkeypatch):
     assert gui_interface.create_folder("query", "/home") == RAFCON_TEMP_PATH_TEST_BASE
     assert gui_interface.create_folder("query", "new", "/home") == RAFCON_TEMP_PATH_TEST_BASE
 
-    # replaces run by an expression that returns Gtk.ResponseType.CANCEL
-    monkeypatch.setattr(Gtk.FileChooserDialog, 'run', lambda _: Gtk.ResponseType.CANCEL)
+    # responds with Gtk.ResponseType.CANCEL
+    responses[PatchedFileChooserDialog] = Gtk.ResponseType.CANCEL
 
     # Return None if no user input and no default path
     assert gui_interface.create_folder("query") is None

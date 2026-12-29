@@ -37,7 +37,7 @@ from rafcon.gui.controllers.utils.extended_controller import ExtendedController
 from rafcon.gui.models.abstract_state import AbstractStateModel
 from rafcon.gui.runtime_config import global_runtime_config
 from rafcon.gui.utils import constants
-from rafcon.gui.utils.dialog import RAFCONButtonDialog
+from rafcon.gui.utils.dialog import RAFCONButtonDialog, run_dialog
 from rafcon.gui.utils.outdated_libraries import confirm_start_despite_outdated_libraries
 from rafcon.gui.views.preferences_window import PreferencesWindowView
 from rafcon.gui.views.main_window import MainWindowView
@@ -785,7 +785,7 @@ class MenuBarController(ExtendedController):
     def on_about_activate(widget, data=None):
         about = AboutDialogView()
         gui_helper_label.set_button_children_size_request(about)
-        response = about.run()
+        response = run_dialog(about)
         if response == Gtk.ResponseType.DELETE_EVENT or response == Gtk.ResponseType.CANCEL:
             about.destroy()
 

@@ -11,6 +11,7 @@
 # Rico Belder <rico.belder@dlr.de>
 # Sebastian Brunner <sebastian.brunner@dlr.de>
 
+from gi.repository import GLib
 from gi.repository import Gtk
 from gi.repository import GObject
 
@@ -25,6 +26,51 @@ def get_root_window():
         return main_window_controller.get_root_window()
     except ImportError:
         pass
+
+
+def run_dialog(dialog):
+    """Show a dialog and wait for the response, while the GUI keeps running
+
+    This does the same as `Gtk.Dialog.run`, which no longer exists in GTK 4.
+
+    :param Gtk.Dialog dialog: The dialog to be shown, it is not destroyed by this function
+    :return: The response id, `Gtk.ResponseType.NONE` if the dialog was destroyed or hidden without a response
+    :rtype: int
+    """
+    main_loop = GLib.MainLoop()
+    response = Gtk.ResponseType.NONE
+
+    def on_response(_, response_id):
+        nonlocal response
+        response = response_id
+        main_loop.quit()
+
+    def on_delete_event(*_):
+        main_loop.quit()
+        return True  # the caller destroys the dialog
+
+    was_destroyed = False
+
+    def on_destroy(_):
+        nonlocal was_destroyed
+        was_destroyed = True
+        main_loop.quit()
+
+    was_modal = dialog.get_modal()
+    dialog.set_modal(True)
+    if not dialog.get_visible():
+        dialog.show()
+    handler_ids = [dialog.connect('response', on_response),
+                   dialog.connect('unmap', lambda _: main_loop.quit()),
+                   dialog.connect('delete-event', on_delete_event),
+                   dialog.connect('destroy', on_destroy)]
+    main_loop.run()
+
+    if not was_destroyed:
+        dialog.set_modal(was_modal)
+        for handler_id in handler_ids:
+            dialog.disconnect(handler_id)
+    return response
 
 
 class RAFCONMessageDialog(Gtk.MessageDialog):
@@ -76,6 +122,9 @@ class RAFCONMessageDialog(Gtk.MessageDialog):
             self.add_callback(callback, *callback_args)
 
         self.show_grab_focus_and_run(standalone)
+
+    def run(self):
+        return run_dialog(self)
 
     def add_callback(self, callback, *args):
         self.connect('response', callback, *args)
@@ -299,7 +348,7 @@ class RAFCONCheckBoxTableDialog(RAFCONButtonDialog):
 
         # create tree view
         self.tree_view = Gtk.TreeView()
-        self.vbox.pack_start(self.tree_view, True, True, 0)
+        self.get_content_area().pack_start(self.tree_view, True, True, 0)
         for index, column_type in enumerate(first_row_data_types):
             if column_type is bool:
                 # create checkbox column

@@ -243,9 +243,21 @@ msgstr "GUI Einstellungen"
 msgid "Shortcuts"
 msgstr "Tastenkürzel"
 
-#: glade/preferences_window.glade.h:6
+#: glade/preferences_window.glade.h:6 interface.py controllers/preferences_window.py
 msgid "Cancel"
 msgstr "Abbrechen"
+
+#: interface.py controllers/preferences_window.py
+msgid "Open"
+msgstr "Öffnen"
+
+#: interface.py controllers/preferences_window.py
+msgid "OK"
+msgstr "OK"
+
+#: controllers/preferences_window.py
+msgid "Save as"
+msgstr "Speichern unter"
 
 #: glade/preferences_window.glade.h:7
 msgid "Apply"

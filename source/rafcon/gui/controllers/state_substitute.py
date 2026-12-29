@@ -96,10 +96,10 @@ class StateSubstituteChooseLibraryDialog(RAFCONButtonDialog):
         self.keep_name_check_box.set_label("Keep state name")
         self.keep_name_check_box.connect('toggled', self.on_toggle_keep_name)
 
-        self.vbox.pack_end(self.keep_name_check_box, False, False, 0)
-        self.vbox.pack_start(self.scrollable, True, True, 0)
+        self.get_content_area().pack_end(self.keep_name_check_box, False, False, 0)
+        self.get_content_area().pack_start(self.scrollable, True, True, 0)
 
-        self.vbox.show_all()
+        self.get_content_area().show_all()
         self.grab_focus()
         self.run()
 

@@ -28,6 +28,7 @@ from rafcon.gui.helpers.label import react_to_event
 from rafcon.gui.models.config_model import ConfigModel
 from rafcon.gui.views.preferences_window import PreferencesWindowView
 from rafcon.gui.runtime_config import global_runtime_config
+from rafcon.gui.utils.dialog import run_dialog
 from rafcon.utils import log
 
 logger = log.get_logger(__name__)
@@ -372,12 +373,10 @@ class PreferencesWindowController(ExtendedController):
         Shows a dialog allowing to import an existing configuration file
         """
         def handle_import(dialog_text, path_name):
-            chooser = Gtk.FileChooserDialog(dialog_text, None,
-                                            Gtk.FileChooserAction.SAVE,
-                                            (Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
-                                             Gtk.STOCK_OPEN, Gtk.ResponseType.ACCEPT))
+            chooser = Gtk.FileChooserDialog(title=dialog_text, action=Gtk.FileChooserAction.SAVE)
+            chooser.add_buttons(_("Cancel"), Gtk.ResponseType.CANCEL, _("Open"), Gtk.ResponseType.ACCEPT)
             chooser.set_current_folder(path_name)
-            response = chooser.run()
+            response = run_dialog(chooser)
             if response == Gtk.ResponseType.ACCEPT:
                 # get_filename() returns the whole file path inclusively the filename
                 config_file = chooser.get_filename()
@@ -415,12 +414,10 @@ class PreferencesWindowController(ExtendedController):
             return
 
         def handle_export(dialog_text, path, config_m):
-            chooser = Gtk.FileChooserDialog(dialog_text, None,
-                                            Gtk.FileChooserAction.SAVE,
-                                            (Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
-                                             Gtk.STOCK_SAVE_AS, Gtk.ResponseType.ACCEPT))
+            chooser = Gtk.FileChooserDialog(title=dialog_text, action=Gtk.FileChooserAction.SAVE)
+            chooser.add_buttons(_("Cancel"), Gtk.ResponseType.CANCEL, _("Save as"), Gtk.ResponseType.ACCEPT)
             chooser.set_current_folder(path)
-            response = chooser.run()
+            response = run_dialog(chooser)
             if response == Gtk.ResponseType.ACCEPT:
                 config_file = chooser.get_filename()
                 if not config_file:
@@ -484,14 +481,15 @@ class PreferencesWindowController(ExtendedController):
         changes_str = ''
         if self.core_config_model.changed_keys_requiring_restart or \
                 self.gui_config_model.changed_keys_requiring_restart:
-            message = Gtk.MessageDialog(parent=self.view["preferences_window"], flags=Gtk.DialogFlags.MODAL,
-                                        type=Gtk.MessageType.INFO, buttons=Gtk.ButtonsType.OK)
+            message = Gtk.MessageDialog(transient_for=self.view["preferences_window"], modal=True,
+                                        message_type=Gtk.MessageType.INFO,
+                                        buttons=Gtk.ButtonsType.OK)
             message_string = "You must restart RAFCON to apply following changes: \n"
             for key in (self.core_config_model.changed_keys_requiring_restart |
                         self.gui_config_model.changed_keys_requiring_restart):
                 changes_str = ("%s\n%s" % (changes_str, key))
             message.set_markup("%s %s" % (message_string, changes_str))
-            message.run()
+            run_dialog(message)
             message.destroy()
 
     @staticmethod
@@ -630,20 +628,20 @@ class PreferencesWindowController(ExtendedController):
         :param description: Description
         """
         dialog = Gtk.Dialog(title=title_text, transient_for=self.view["preferences_window"], flags=0)
-        dialog.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.REJECT, Gtk.STOCK_OK, Gtk.ResponseType.ACCEPT)
+        dialog.add_buttons(_("Cancel"), Gtk.ResponseType.REJECT, _("OK"), Gtk.ResponseType.ACCEPT)
         label = Gtk.Label(label=description)
         label.set_margin_start(10)
         label.set_margin_end(10)
         label.set_margin_top(10)
         label.set_margin_bottom(10)
-        dialog.vbox.pack_start(label, True, True, 0)
+        dialog.get_content_area().pack_start(label, True, True, 0)
         label.show()
         self._gui_checkbox = Gtk.CheckButton(label="GUI Config")
-        dialog.vbox.pack_start(self._gui_checkbox, True, True, 0)
+        dialog.get_content_area().pack_start(self._gui_checkbox, True, True, 0)
         self._gui_checkbox.show()
         self._core_checkbox = Gtk.CheckButton(label="Core Config")
         self._core_checkbox.show()
-        dialog.vbox.pack_start(self._core_checkbox, True, True, 0)
-        response = dialog.run()
+        dialog.get_content_area().pack_start(self._core_checkbox, True, True, 0)
+        response = run_dialog(dialog)
         dialog.destroy()
         return response

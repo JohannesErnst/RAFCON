@@ -990,7 +990,7 @@ def run_copy_cut_and_paste(gui):
     # focus correct page
     page_id = state_machines_ctrl.get_page_num(sm_m.state_machine.state_machine_id)
     page = state_machines_ctrl.view.notebook.get_nth_page(page_id)
-    focus_graphical_editor_in_page(page)
+    gui(focus_graphical_editor_in_page, page)
 
     # copy state 1
     gui(menu_bar_controller.on_copy_selection_activate, None, None)
@@ -1007,7 +1007,7 @@ def run_copy_cut_and_paste(gui):
             gui(selection.add, sm_model)
             print("select state: ", sm_model.state)
     # focus
-    focus_graphical_editor_in_page(page)
+    gui(focus_graphical_editor_in_page, page)
     # paste state 1 into state 3
     gui(menu_bar_controller.on_paste_clipboard_activate, None, None)
     print("pasted state into target state for the first time: ", sm_model.state)
@@ -1021,7 +1021,7 @@ def run_copy_cut_and_paste(gui):
             gui(selection.add, sm_model)
             print("select state: ", sm_model.state)
     # focus
-    focus_graphical_editor_in_page(page)
+    gui(focus_graphical_editor_in_page, page)
     # paste state 1 into state 3
     gui(menu_bar_controller.on_paste_clipboard_activate, None, None)
     print("pasted state into target state for the second time: ", sm_model.state)
@@ -1041,7 +1041,7 @@ def run_copy_cut_and_paste(gui):
     # focus correct page
     page_id = state_machines_ctrl.get_page_num(sm_m.state_machine.state_machine_id)
     page = state_machines_ctrl.view.notebook.get_nth_page(page_id)
-    focus_graphical_editor_in_page(page)
+    gui(focus_graphical_editor_in_page, page)
 
     # cut state 1
     gui(menu_bar_controller.on_cut_selection_activate, None, None)
@@ -1064,7 +1064,7 @@ def run_copy_cut_and_paste(gui):
             print("select state: ", sm_model.state)
 
     # focus
-    focus_graphical_editor_in_page(page)
+    gui(focus_graphical_editor_in_page, page)
 
     # paste state 1 into state 3
     gui(menu_bar_controller.on_paste_clipboard_activate, None, None)

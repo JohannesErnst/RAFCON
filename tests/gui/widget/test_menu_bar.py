@@ -63,8 +63,8 @@ def select_and_paste_state(gui, state_machine_model, source_state_model, target_
     print("\n\n %s \n\n" % target_state_model.state.name)
     gui(state_machine_model.selection.set, [target_state_model])
     old_child_state_count = len(target_state_model.state.states)
-    main_window_controller.view['main_window'].grab_focus()
-    focus_graphical_editor_in_page(page)
+    gui(main_window_controller.view['main_window'].grab_focus)
+    gui(focus_graphical_editor_in_page, page)
     gui(menu_bar_ctrl.on_paste_clipboard_activate, None, None)
     testing_utils.wait_for_gui()
     print(list(target_state_model.state.states.keys()))
@@ -74,11 +74,11 @@ def select_and_paste_state(gui, state_machine_model, source_state_model, target_
 
 def copy_and_paste_state_into_itself(gui, sm_m, state_m_to_copy, page, menu_bar_ctrl):
     gui(sm_m.selection.set, [state_m_to_copy])
-    focus_graphical_editor_in_page(page)
+    gui(focus_graphical_editor_in_page, page)
     gui(menu_bar_ctrl.on_copy_selection_activate, None, None)
     old_child_state_count = len(state_m_to_copy.state.states)
     gui(sm_m.selection.set, [state_m_to_copy])
-    focus_graphical_editor_in_page(page)
+    gui(focus_graphical_editor_in_page, page)
     gui(menu_bar_ctrl.on_paste_clipboard_activate, None, None)
     assert len(state_m_to_copy.state.states) == old_child_state_count + 1
 
@@ -92,8 +92,8 @@ def copy_port(gui, state_machine_model, port_m, menu_bar_ctrl):
 def paste(gui, state_machine_model, state_m, main_window_controller, menu_bar_ctrl, page):
     print("Pasting")
     gui(state_machine_model.selection.set, [state_m])
-    main_window_controller.view['main_window'].grab_focus()
-    focus_graphical_editor_in_page(page)
+    gui(main_window_controller.view['main_window'].grab_focus)
+    gui(focus_graphical_editor_in_page, page)
     gui(menu_bar_ctrl.on_paste_clipboard_activate, None, None)
     testing_utils.wait_for_gui()
 
@@ -217,7 +217,7 @@ def trigger_menu_bar_items(gui, with_refresh=True, with_substitute_library=True)
     sm_m = sm_manager_model.state_machines[first_sm_id + 2]
     testing_utils.wait_for_gui()
     # MAIN_WINDOW NEEDS TO BE FOCUSED (for global input focus) TO OPERATE PASTE IN GRAPHICAL VIEWER
-    main_window_controller.view['main_window'].grab_focus()
+    gui(main_window_controller.view['main_window'].grab_focus)
     gui(sm_manager_model.__setattr__, "selected_state_machine_id", first_sm_id + 2)
     page_id = state_machines_ctrl.get_page_num(first_sm_id + 2)
     page = state_machines_ctrl.view.notebook.get_nth_page(page_id)

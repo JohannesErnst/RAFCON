@@ -147,7 +147,7 @@ class LibraryTreeController(ExtendedController):
         if event.type == Gdk.EventType._2BUTTON_PRESS and event.get_button()[1] == 1:
             (model, row) = self.view.get_selection().get_selected()
             if isinstance(model[row][self.ITEM_STORAGE_ID], dict):  # double click on folder, not library
-                state_row_path = self.tree_store.get_path(row)
+                state_row_path = model.get_path(row)
                 if state_row_path is not None:
                     if self.view.row_expanded(state_row_path):
                         self.view.collapse_row(state_row_path)

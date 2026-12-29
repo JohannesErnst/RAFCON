@@ -7,10 +7,11 @@ authors = [
 license = {text = "EPL-1.0"}
 requires-python = ">=3.12,<4.0"
 dependencies = [
-    "yaml_configuration (>=0.2.5,<0.3.0)",
+    "yaml_configuration (>=0.2.5,<0.4.0)",
     "numpy (>=1.23,<3.0)",
     "pandas (>=2.2,<4.0)",
     "jsonconversion (>=2.0.0,<3.0.0)",
+    "packaging (>=21)",
 ]
 name = "rafcon-core"
 version = "2.6.0" # Handled by bump2version

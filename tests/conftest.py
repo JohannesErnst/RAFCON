@@ -19,7 +19,7 @@ def pytest_unconfigure(config):
 
 def pytest_collection_modifyitems(items):
     for item in items:
-        if item.nodeid.startswith("tests/core/"):
+        if item.nodeid.startswith(("tests/core/", "tests/reference/")):
             item.add_marker(pytest.mark.core)
         elif item.nodeid.startswith("tests/gui/"):
             item.add_marker(pytest.mark.gui)

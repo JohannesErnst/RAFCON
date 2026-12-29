@@ -4,6 +4,7 @@ import pytest
 
 # noinspection PyUnresolvedReferences
 from tests.gui.conftest import gui
+from tests import input_utils
 
 import rafcon.core.config
 from rafcon.utils import log
@@ -11,10 +12,8 @@ from rafcon.utils import log
 logger = log.get_logger(__name__)
 
 
-def resize_state(sm_model, sm_notebook_page, graphical_editor_controller):
+def get_screen_position_of_south_east_handle(sm_model, sm_notebook_page, graphical_editor_controller):
     # Important: do not remove any information (including comments) of this function! Needed for debugging!
-    import pymouse
-    mouse = pymouse.PyMouse()
     from gaphas.item import Element, NW, NE, SE, SW
 
     from rafcon.gui.controllers.graphical_editor_gaphas import GraphicalEditorController
@@ -55,9 +54,7 @@ def resize_state(sm_model, sm_notebook_page, graphical_editor_controller):
     rel_pos = sm_notebook_page.translate_coordinates(main_w, 0, 0)
     abs_pos_se = (int(pos_main[0] + rel_pos[0] + se_x), int(pos_main[1] + rel_pos[1] + se_y))
 
-    mouse.move(*abs_pos_se)
-    mouse.press(*abs_pos_se)
-    mouse.release(abs_pos_se[0] + 20, abs_pos_se[1] + 20)
+    return abs_pos_se
 
 
 def south_east_coordinates_of_model(gaphas_view):
@@ -69,6 +66,7 @@ def south_east_coordinates_of_model(gaphas_view):
 
 
 @pytest.mark.user_input
+@pytest.mark.skipif(not input_utils.is_available(), reason="needs an X server with the XTEST extension")
 def test_user_input_gaphas(gui):
     menubar_ctrl = gui.singletons.main_window_controller.menu_bar_controller
     sm_ctrls = gui.singletons.main_window_controller.state_machines_editor_ctrl
@@ -85,7 +83,9 @@ def test_user_input_gaphas(gui):
 
     # print x, y
 
-    gui(resize_state, sm_model, sm_page, graphical_editor_controller)
+    handle_x, handle_y = gui(get_screen_position_of_south_east_handle, sm_model, sm_page, graphical_editor_controller)
+    # the events must be sent from outside the GUI thread, which has to handle them
+    input_utils.drag((handle_x, handle_y), (handle_x + 20, handle_y + 20))
 
     # wait_for_gui()
     # graphical_editor_controller.canvas.update()

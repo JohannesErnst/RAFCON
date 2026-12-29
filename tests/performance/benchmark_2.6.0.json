@@ -1,0 +1,49 @@
+{
+ "python": "3.12.16",
+ "results": {
+  "create 500 0": {
+   "seconds": 0.11
+  },
+  "create 100 4": {
+   "seconds": 1.25
+  },
+  "execute core 0": {
+   "ms_per_state": 0.327
+  },
+  "execute gui 0": {
+   "ms_per_state": 0.492
+  },
+  "execute core 4": {
+   "ms_per_state": 1.286
+  },
+  "execute core 10": {
+   "ms_per_state": 4.246
+  },
+  "load core 2500": {
+   "seconds": 0.98,
+   "kb_per_state": 15.0
+  },
+  "load gui 1000": {
+   "seconds": 22.71,
+   "kb_per_state": 147.8
+  },
+  "open 101 0": {
+   "seconds": 0.68,
+   "data_flows": 0
+  },
+  "open 101 4": {
+   "seconds": 48.12,
+   "data_flows": 800
+  },
+  "zoom 3 50": {
+   "level 0 ms_per_step": 32.7,
+   "level 0 image_mb": 5,
+   "level 1 ms_per_step": 142.4,
+   "level 1 image_mb": 134,
+   "level 2 ms_per_step": 563.5,
+   "level 2 image_mb": 976,
+   "level 3 ms_per_step": 1537.9,
+   "level 3 image_mb": 2312
+  }
+ }
+}

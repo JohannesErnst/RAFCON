@@ -180,6 +180,40 @@ def _assert_overflow(view, axis="h"):
     return adj
 
 
+def _drag_to_right_border_until_autoscroll(gui, view, tool, move_event, monkeypatch):
+    """Move the cursor into the right autoscroll zone and wait for the first autoscroll cycle
+
+    The autoscroll can start and stop again (e.g. at the border of the parent state) before the test gets to look at
+    `tool._scroll_tick_id`. Therefore, the cycles are counted. Their number is limited, because drawing a frame can take
+    longer than the frame interval. The main loop would then draw all the time and never reach the calls of the test.
+    """
+    max_cycles = 3
+    cycles = []
+    on_autoscroll = tool._on_autoscroll
+
+    def count_cycle(*args):
+        if len(cycles) >= max_cycles:
+            return True
+        cycles.append(args)
+        return on_autoscroll(*args)
+
+    monkeypatch.setattr(tool, "_on_autoscroll", count_cycle)
+
+    start_x = move_event.x
+    border_x = view.get_allocated_width() - tool._margin / 2.0
+    num_steps = 5
+    for step in range(1, num_steps + 1):
+        move_event.x = start_x + (border_x - start_x) * step / num_steps
+        gui(tool.on_motion_notify, move_event)
+        testing_utils.wait_for_gui()
+        assert tool._is_dragging(), "drag did not start"
+
+    end_time = time.time() + 5
+    while not cycles and time.time() < end_time:
+        time.sleep(0.01)
+    assert cycles, "autoscroll did not start"
+
+
 def _item_drag_into_autoscroll_and_stop(
     gui, view, state_v, monkeypatch, stop_condition="BUTTON_RELEASE"
 ):
@@ -209,11 +243,7 @@ def _item_drag_into_autoscroll_and_stop(
     move_event = _make_event(Gdk.EventType.MOTION_NOTIFY, cx, cy)
     move_event.state = move_event.get_state()[1] | Gdk.EventMask.BUTTON_PRESS_MASK
 
-    while tool._scroll_tick_id == 0:
-        move_event.x += move_event.x + 5
-        gui(tool.on_motion_notify, move_event)
-        testing_utils.wait_for_gui()
-        assert tool._is_dragging(), "item drag did not start"
+    _drag_to_right_border_until_autoscroll(gui, view, tool, move_event, monkeypatch)
 
     if stop_condition == "BUTTON_RELEASE":
         stop_event = _make_event(
@@ -226,6 +256,7 @@ def _item_drag_into_autoscroll_and_stop(
         move_event.y = cy
         gui(tool.on_motion_notify, move_event)
         testing_utils.wait_for_gui()
+    assert tool._scroll_tick_id == 0, "autoscroll did not stop"
 
 
 def _handle_drag_into_autoscroll_and_stop(
@@ -258,11 +289,7 @@ def _handle_drag_into_autoscroll_and_stop(
     move_event = _make_event(Gdk.EventType.MOTION_NOTIFY, cx, cy)
     move_event.state = move_event.get_state()[1] | Gdk.EventMask.BUTTON_PRESS_MASK
 
-    while tool._scroll_tick_id == 0:
-        move_event.x += move_event.x + 5
-        gui(tool.on_motion_notify, move_event)
-        testing_utils.wait_for_gui()
-        assert tool._is_dragging(), "item drag did not start"
+    _drag_to_right_border_until_autoscroll(gui, view, tool, move_event, monkeypatch)
 
     if stop_condition == "BUTTON_RELEASE":
         stop_event = _make_event(
@@ -275,6 +302,7 @@ def _handle_drag_into_autoscroll_and_stop(
         move_event.y = cy
         gui(tool.on_motion_notify, move_event)
         testing_utils.wait_for_gui()
+    assert tool._scroll_tick_id == 0, "autoscroll did not stop"
 
 
 def _connection_drag_into_autoscroll_and_stop(
@@ -306,11 +334,7 @@ def _connection_drag_into_autoscroll_and_stop(
     move_event = _make_event(Gdk.EventType.MOTION_NOTIFY, cx, cy)
     move_event.state = move_event.get_state()[1] | Gdk.EventMask.BUTTON_PRESS_MASK
 
-    while tool._scroll_tick_id == 0:
-        move_event.x += move_event.x + 5
-        gui(tool.on_motion_notify, move_event)
-        testing_utils.wait_for_gui()
-        assert tool._is_dragging(), "item drag did not start"
+    _drag_to_right_border_until_autoscroll(gui, view, tool, move_event, monkeypatch)
 
     if stop_condition == "BUTTON_RELEASE":
         stop_event = _make_event(
@@ -323,6 +347,7 @@ def _connection_drag_into_autoscroll_and_stop(
         move_event.y = cy
         gui(tool.on_motion_notify, move_event)
         testing_utils.wait_for_gui()
+    assert tool._scroll_tick_id == 0, "autoscroll did not stop"
 
 
 @pytest.mark.parametrize("gui", [config_options], indirect=True)

@@ -1,5 +1,6 @@
 import os
 import datetime
+import importlib
 import shelve
 import subprocess
 from threading import Lock
@@ -9,6 +10,27 @@ from rafcon.core.execution.consumers.abstract_execution_history_consumer import 
 from rafcon.utils.constants import RAFCON_TEMP_PATH_BASE
 from rafcon.utils import log
 logger = log.get_logger(__name__)
+
+
+def open_shelve_for_writing(filename):
+    """Open a shelve file, which can be used by several threads
+
+    Since Python 3.13, shelve uses SQLite by default, which only allows access from the thread that opened the file. The
+    other formats do not have this restriction. `shelve.open` detects the format when reading the file.
+
+    :param str filename: Path of the file, it is created if it does not exist
+    :rtype: shelve.Shelf
+    """
+    for module_name in ("dbm.gnu", "dbm.ndbm", "dbm.dumb"):
+        try:
+            database_module = importlib.import_module(module_name)
+            break
+        except ImportError:  # not available on every system, except for dbm.dumb
+            continue
+    # 'c' for read/write/create
+    # protocol 2 cause of in some cases smaller file size
+    # writeback disabled, cause we don't need caching of entries in memory but continuous writes to the disk
+    return shelve.Shelf(database_module.open(filename, 'c'), protocol=2, writeback=False)
 
 
 class FileSystemConsumer(AbstractExecutionHistoryConsumer):
@@ -24,10 +46,7 @@ class FileSystemConsumer(AbstractExecutionHistoryConsumer):
         """ Open the shelve file
         """
         try:
-            # 'c' for read/write/create
-            # protocol 2 cause of in some cases smaller file size
-            # writeback disabled, cause we don't need caching of entries in memory but continuous writes to the disk
-            self.store = shelve.open(self.filename, flag='c', protocol=2, writeback=False)
+            self.store = open_shelve_for_writing(self.filename)
             logger.debug('Openend log file for writing %s', self.filename)
         except Exception:
             logger.exception('Exception:')
@@ -76,7 +95,7 @@ class FileSystemConsumer(AbstractExecutionHistoryConsumer):
         with self.store_lock:
             try:
                 self.store.close()
-                self.store = shelve.open(self.filename, flag='c', protocol=2, writeback=False)
+                self.store = open_shelve_for_writing(self.filename)
                 logger.debug('Flushed log file %s', self.filename)
             except Exception:
                 if self.destroyed:

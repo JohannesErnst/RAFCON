@@ -54,7 +54,7 @@ Those need to be installed manually, too.
 ```bash
 sudo apt update
 sudo apt install python3-dev python3-pip
-sudo apt install libcairo2-dev pkg-config libgirepository1.0-dev
+sudo apt install libcairo2-dev pkg-config libgirepository-2.0-dev
 sudo apt install gir1.2-gtk-3.0 gir1.2-gtksource-3.0
 ```
 

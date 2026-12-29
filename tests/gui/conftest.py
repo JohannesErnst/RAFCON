@@ -1,3 +1,6 @@
+import sys
+import traceback
+
 import pytest
 
 from copy import deepcopy
@@ -48,7 +51,15 @@ class GUITester(object):
 
 
 @pytest.fixture
-def gui(request, caplog):
+def gui(request, caplog, monkeypatch):
+    # exceptions in callbacks of GTK are only printed otherwise
+    callback_errors = []
+
+    def excepthook(*exception):
+        callback_errors.append("".join(traceback.format_exception(*exception)))
+        sys.__excepthook__(*exception)
+    monkeypatch.setattr(sys, "excepthook", excepthook)
+
     parameters = {} if not hasattr(request, "param") else request.param
     with_gui = parameters.get("with_gui", True)
 
@@ -73,4 +84,5 @@ def gui(request, caplog):
                                    expected_errors=gui_tester.expected_errors)
 
         gui_tester.post_test and gui_tester.post_test()
+    assert not callback_errors, "exceptions in callbacks:\n" + "\n".join(callback_errors)
 

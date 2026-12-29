@@ -22,8 +22,11 @@ class Editor:
 
     def __init__(self, gui, root_state):
         from rafcon.core.state_machine import StateMachine
+        from rafcon.gui.config import global_gui_config
         self.gui = gui
         self.state_machine = StateMachine(root_state)
+        # RAFCON would zoom to the root state as soon as it is idle, which may be after the tests have set the zoom
+        gui(global_gui_config.set_config_value, "GAPHAS_EDITOR_AUTO_FOCUS_OF_ROOT_STATE", False)
         gui(gui.core_singletons.state_machine_manager.add_state_machine, self.state_machine)
         machine_id = self.state_machine.state_machine_id
         self.model = gui.singletons.state_machine_manager_model.state_machines[machine_id]
@@ -33,8 +36,7 @@ class Editor:
         self.canvas = self.controller.canvas
         self._place_window()
         self.update()
-        gui(self._show_root_state)
-        self.update()
+        assert wait_until(self._show_root_state), "the root state is not in the middle of the editor"
 
     def update(self):
         """Wait until the editor has handled all events and is drawn"""
@@ -56,15 +58,30 @@ class Editor:
         assert wait_until(lambda: self.gui(is_on_screen)), "the screen is too small, use at least 1920x1080"
 
     def _show_root_state(self):
-        """Show the root state in the middle, as dragging something to the edge of the editor scrolls the view"""
+        """Show the root state in the middle, as dragging something to the edge of the editor scrolls the view
+
+        :return: Whether the root state is still there after an update, as the size of the editor may change at first
+        """
         item = self.canvas.get_view_for_model(self.model.root_state)
-        area = self.view.get_allocation()
         matrix = self.view._matrix
-        factor = 0.7 * area.height / self.view.get_matrix_i2v(item).transform_distance(item.width, item.height)[1]
-        matrix.scale(factor, factor)
-        x, y = self.view.get_matrix_i2v(item).transform_point(item.width / 2, item.height / 2)
-        matrix.translate((area.width / 2 - x) / matrix[0], (area.height / 2 - y) / matrix[3])
-        self.view.request_update((), self.canvas.get_all_items())
+
+        def get_area():
+            """Get the center and the height of the root state and of the editor"""
+            area = self.view.get_allocation()
+            to_view = self.view.get_matrix_i2v(item)
+            return (*to_view.transform_point(item.width / 2, item.height / 2),
+                    to_view.transform_distance(item.width, item.height)[1]), (area.width / 2, area.height / 2, area.height)
+
+        def show():
+            state, editor = get_area()
+            matrix.scale(0.7 * editor[2] / state[2], 0.7 * editor[2] / state[2])
+            state, editor = get_area()
+            matrix.translate((editor[0] - state[0]) / matrix[0], (editor[1] - state[1]) / matrix[3])
+            self.view.request_update((), self.canvas.get_all_items())
+        self.gui(show)
+        self.update()
+        state, editor = self.gui(get_area)
+        return max(abs(state[0] - editor[0]), abs(state[1] - editor[1]), abs(state[2] - 0.7 * editor[2])) < 2
 
     # models and items
 

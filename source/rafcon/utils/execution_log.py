@@ -362,8 +362,7 @@ def log_to_DataFrame(execution_history_items, data_in_columns=[], data_out_colum
     df.timestamp_return = pd.to_datetime(df.timestamp_return, unit='s')
 
     # use call timestamp as index
-    df_timed = df.set_index(df.timestamp_call)
-    df_timed.sort_index(inplace=True)
+    df_timed = df.set_index(df.timestamp_call).sort_index()
 
     return df_timed
 

@@ -16,6 +16,7 @@ from gi.repository import Gtk
 from gi.repository import GObject
 
 from rafcon.gui.utils import constants
+from rafcon.gui.utils.gtk_utils import append_to_box, set_cell_padding
 from rafcon.utils import log
 logger = log.get_logger(__name__)
 
@@ -45,7 +46,9 @@ def run_dialog(dialog):
         response = response_id
         main_loop.quit()
 
-    def on_delete_event(*_):
+    def on_close_request(*_):
+        nonlocal response
+        response = Gtk.ResponseType.DELETE_EVENT
         main_loop.quit()
         return True  # the caller destroys the dialog
 
@@ -59,10 +62,10 @@ def run_dialog(dialog):
     was_modal = dialog.get_modal()
     dialog.set_modal(True)
     if not dialog.get_visible():
-        dialog.show()
+        dialog.present()
     handler_ids = [dialog.connect('response', on_response),
                    dialog.connect('unmap', lambda _: main_loop.quit()),
-                   dialog.connect('delete-event', on_delete_event),
+                   dialog.connect('close-request', on_close_request),
                    dialog.connect('destroy', on_destroy)]
     main_loop.run()
 
@@ -71,6 +74,12 @@ def run_dialog(dialog):
         for handler_id in handler_ids:
             dialog.disconnect(handler_id)
     return response
+
+
+def get_selected_path(dialog):
+    """Get the path chosen in a `Gtk.FileChooserDialog`, None if nothing is chosen"""
+    chosen_file = dialog.get_file()
+    return chosen_file.get_path() if chosen_file else None
 
 
 class RAFCONMessageDialog(Gtk.MessageDialog):
@@ -125,6 +134,10 @@ class RAFCONMessageDialog(Gtk.MessageDialog):
 
     def run(self):
         return run_dialog(self)
+
+    def show_all(self):
+        """Show the dialog, kept for libraries that were written for GTK 3"""
+        self.present()
 
     def add_callback(self, callback, *args):
         self.connect('response', callback, *args)
@@ -202,7 +215,7 @@ class RAFCONInputDialog(RAFCONButtonDialog):
 
         # Create a new Gtk.Hbox to put in the checkbox and entry
         hbox = Gtk.Box.new(Gtk.Orientation.HORIZONTAL, constants.GRID_SIZE)
-        self.get_content_area().add(hbox)
+        append_to_box(self.get_content_area(), hbox)
 
         # Setup new text entry line
         self.entry = Gtk.Entry()
@@ -214,15 +227,14 @@ class RAFCONInputDialog(RAFCONButtonDialog):
         # This is the same as the first button, so the first button should always be sth. approving the content of the
         # window. Probably a configurable flag would also make sense.
         self.entry.connect('activate', self.forward_response, 1)
-        hbox.pack_start(self.entry, True, True, 1)
+        append_to_box(hbox, self.entry, expand=True, padding=1)
 
         self.checkbox = None
 
         if isinstance(checkbox_text, str):
             # If a checkbox_text is specified by the caller, we can assume that one should be used.
             self.checkbox = Gtk.CheckButton(label=checkbox_text)
-            hbox.pack_end(self.checkbox, False, True, 1)
-        hbox.show_all()
+            append_to_box(hbox, self.checkbox, padding=1)
 
         self.show_grab_focus_and_run(standalone)
 
@@ -264,7 +276,7 @@ class RAFCONColumnCheckboxDialog(RAFCONButtonDialog):
                                                          message_type, flags, parent, width, standalone, title, height)
 
         checkbox_vbox = Gtk.Box.new(Gtk.Orientation.VERTICAL, constants.GRID_SIZE)
-        self.get_content_area().add(checkbox_vbox)
+        append_to_box(self.get_content_area(), checkbox_vbox)
         # this is not really needed i guess if I can get the checkboxes over the content area anyway
         # TODO change this to a solution without the list.
 
@@ -273,11 +285,10 @@ class RAFCONColumnCheckboxDialog(RAFCONButtonDialog):
 
             for index, checkbox in enumerate(checkbox_texts):
                 self.checkboxes.append(Gtk.CheckButton(label=checkbox))
-                checkbox_vbox.pack_start(self.checkboxes[index], True, True, 1)
+                append_to_box(checkbox_vbox, self.checkboxes[index], expand=True, padding=1)
         else:
             logger.debug("Argument checkbox_text is None or empty, no checkboxes were created")
 
-        self.show_all()
         self.run() if standalone else None
 
     def get_checkbox_state_by_name(self, checkbox_text):
@@ -348,7 +359,7 @@ class RAFCONCheckBoxTableDialog(RAFCONButtonDialog):
 
         # create tree view
         self.tree_view = Gtk.TreeView()
-        self.get_content_area().pack_start(self.tree_view, True, True, 0)
+        append_to_box(self.get_content_area(), self.tree_view, expand=True)
         for index, column_type in enumerate(first_row_data_types):
             if column_type is bool:
                 # create checkbox column
@@ -366,6 +377,8 @@ class RAFCONCheckBoxTableDialog(RAFCONButtonDialog):
                     logger.error("Unexpected case, the widget is not generate column of type: {0} and "
                                  "the column is not the last in the list.".format(column_type))
 
+        set_cell_padding(self.tree_view)
+
         # correct last list element if not boolean or string and table data length is +1 compared to table header
         if first_row_data_types and len(first_row_data_types) == len(table_header) + 1 and \
                 not issubclass(first_row_data_types[-1], (bool, str)):
@@ -377,5 +390,4 @@ class RAFCONCheckBoxTableDialog(RAFCONButtonDialog):
         for row in table_data:
             self.list_store.append(row)
 
-        self.tree_view.show_all()
         self.show_grab_focus_and_run(standalone)

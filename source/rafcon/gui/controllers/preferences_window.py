@@ -17,6 +17,7 @@
    :synopsis: a module holding the controller for the configuration of GUI and Core
 
 """
+from gi.repository import Gio
 from gi.repository import Gtk
 from gi.repository import GObject
 import yaml_configuration.config
@@ -28,7 +29,8 @@ from rafcon.gui.helpers.label import react_to_event
 from rafcon.gui.models.config_model import ConfigModel
 from rafcon.gui.views.preferences_window import PreferencesWindowView
 from rafcon.gui.runtime_config import global_runtime_config
-from rafcon.gui.utils.dialog import run_dialog
+from rafcon.gui.utils.dialog import get_selected_path, run_dialog
+from rafcon.gui.utils.gtk_utils import append_to_box, get_path_at_pos
 from rafcon.utils import log
 
 logger = log.get_logger(__name__)
@@ -127,7 +129,7 @@ class PreferencesWindowController(ExtendedController):
         self.view['import_button'].connect("clicked", self._on_import_config)
         self.view['export_button'].connect('clicked', self._on_export_config)
 
-        self.view['preferences_window'].connect('delete_event', self._on_delete_event)
+        self.view['preferences_window'].connect('close-request', self._on_delete_event)
 
         self.update_all()
 
@@ -359,7 +361,7 @@ class PreferencesWindowController(ExtendedController):
         if event.is_click(LEFT_BUTTON):
             x = int(event.x)
             y = int(event.y)
-            pthinfo = widget.get_path_at_pos(x, y)
+            pthinfo = get_path_at_pos(widget, x, y)
             if pthinfo is not None:
                 path, col, _, _ = pthinfo
                 widget.grab_focus()
@@ -375,11 +377,11 @@ class PreferencesWindowController(ExtendedController):
         def handle_import(dialog_text, path_name):
             chooser = Gtk.FileChooserDialog(title=dialog_text, action=Gtk.FileChooserAction.SAVE)
             chooser.add_buttons(_("Cancel"), Gtk.ResponseType.CANCEL, _("Open"), Gtk.ResponseType.ACCEPT)
-            chooser.set_current_folder(path_name)
+            chooser.set_current_folder(Gio.File.new_for_path(path_name))
             response = run_dialog(chooser)
             if response == Gtk.ResponseType.ACCEPT:
                 # get_filename() returns the whole file path inclusively the filename
-                config_file = chooser.get_filename()
+                config_file = get_selected_path(chooser)
                 config_path = dirname(config_file)
                 self._last_path = config_path
                 config_dict = yaml_configuration.config.load_dict_from_yaml(config_file)
@@ -416,10 +418,10 @@ class PreferencesWindowController(ExtendedController):
         def handle_export(dialog_text, path, config_m):
             chooser = Gtk.FileChooserDialog(title=dialog_text, action=Gtk.FileChooserAction.SAVE)
             chooser.add_buttons(_("Cancel"), Gtk.ResponseType.CANCEL, _("Save as"), Gtk.ResponseType.ACCEPT)
-            chooser.set_current_folder(path)
+            chooser.set_current_folder(Gio.File.new_for_path(path))
             response = run_dialog(chooser)
             if response == Gtk.ResponseType.ACCEPT:
-                config_file = chooser.get_filename()
+                config_file = get_selected_path(chooser)
                 if not config_file:
                     logger.error("Configuration could not be exported! Invalid file name!")
                 else:
@@ -493,15 +495,14 @@ class PreferencesWindowController(ExtendedController):
             message.destroy()
 
     @staticmethod
-    def _on_delete_event(window, event):
+    def _on_delete_event(window):
         """Called when the window gets destroyed
 
         Hides the window.
 
         :param Gtk.Window window: The window
-        :param Gdk.Event event: Event data
         """
-        window.hide()
+        window.set_visible(False)
         return True
 
     def _on_library_name_changed(self, renderer, path, new_library_name):
@@ -627,21 +628,18 @@ class PreferencesWindowController(ExtendedController):
         :param title_text: Title text
         :param description: Description
         """
-        dialog = Gtk.Dialog(title=title_text, transient_for=self.view["preferences_window"], flags=0)
+        dialog = Gtk.Dialog(title=title_text, transient_for=self.view["preferences_window"])
         dialog.add_buttons(_("Cancel"), Gtk.ResponseType.REJECT, _("OK"), Gtk.ResponseType.ACCEPT)
         label = Gtk.Label(label=description)
         label.set_margin_start(10)
         label.set_margin_end(10)
         label.set_margin_top(10)
         label.set_margin_bottom(10)
-        dialog.get_content_area().pack_start(label, True, True, 0)
-        label.show()
+        append_to_box(dialog.get_content_area(), label, expand=True)
         self._gui_checkbox = Gtk.CheckButton(label="GUI Config")
-        dialog.get_content_area().pack_start(self._gui_checkbox, True, True, 0)
-        self._gui_checkbox.show()
+        append_to_box(dialog.get_content_area(), self._gui_checkbox, expand=True)
         self._core_checkbox = Gtk.CheckButton(label="Core Config")
-        self._core_checkbox.show()
-        dialog.get_content_area().pack_start(self._core_checkbox, True, True, 0)
+        append_to_box(dialog.get_content_area(), self._core_checkbox, expand=True)
         response = run_dialog(dialog)
         dialog.destroy()
         return response

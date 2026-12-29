@@ -17,6 +17,7 @@ from gi.repository import Gtk
 from gi.repository import GObject
 from rafcon.design_patterns.mvc.view import View
 from rafcon.gui.helpers.events import connect_mouse_press, MIDDLE_BUTTON
+from rafcon.gui.utils.gtk_utils import contains_position
 
 GObject.signal_new("tab_close_event", Gtk.Notebook, GObject.SignalFlags.RUN_FIRST, None, (int,))
 
@@ -28,19 +29,16 @@ class StatesEditorView(View):
         self.notebook = Gtk.Notebook()
         self.notebook.set_scrollable(True)
         self.notebook.set_name('states_editor_notebook')
-        self.notebook.get_style_context().add_class("secondary")
+        self.notebook.add_css_class("secondary")
         self.notebook.show()
         connect_mouse_press(self.notebook, self.button_released)
         self['notebook'] = self.notebook
 
     def button_released(self, widget, event=None):
-        x, y = event.x, event.y
+        if event.button != MIDDLE_BUTTON:
+            return
         for i in range(0, self.notebook.get_n_pages()):
-            alloc = self.notebook.get_tab_label(self.notebook.get_nth_page(i)).get_allocation()
-            widget_position = widget.get_allocation()
-            mouse_x = widget_position.x + x
-            mouse_y = widget_position.y + y
-            if alloc.x < mouse_x < alloc.x + alloc.width and alloc.y < mouse_y < alloc.y + alloc.height and \
-                    event.button == MIDDLE_BUTTON:
+            tab_label = self.notebook.get_tab_label(self.notebook.get_nth_page(i))
+            if contains_position(tab_label, widget, event.x, event.y):
                 self.notebook.emit("tab_close_event", i)
                 return

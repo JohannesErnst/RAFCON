@@ -103,15 +103,17 @@ def extend_selection():
     """Checks is the selection is to be extended
 
     The selection is to be extended, if a special modifier key (typically <Ctrl>) is being pressed. The modifier state
-    is taken from the event that is currently processed (e.g. the click), so it is always the real state of the
-    keyboard, also if the key was released while another window (e.g. a dialog) had the focus.
+    is requested from the display, so it is always the real state of the keyboard, also if the key was released while
+    another window (e.g. a dialog) had the focus.
 
     :return: If to extend the selection
     :rtype: bool
     """
-    from gi.repository import Gtk
-    has_state, state = Gtk.get_current_event_state()
-    return bool(has_state and state & constants.EXTEND_SELECTION_MODIFIER)
+    from gi.repository import Gdk
+    display = Gdk.Display.get_default()
+    seat = display.get_default_seat() if display else None
+    keyboard = seat.get_keyboard() if seat else None
+    return bool(keyboard and keyboard.get_modifier_state() & constants.EXTEND_SELECTION_MODIFIER)
 
 
 class Selection(ModelMT):

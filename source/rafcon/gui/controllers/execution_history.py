@@ -39,13 +39,14 @@ from rafcon.core.states.execution_state import ExecutionState
 
 from rafcon.gui.controllers.utils.extended_controller import ExtendedController
 from rafcon.gui.helpers.events import connect_mouse_press, LEFT_BUTTON, MIDDLE_BUTTON, RIGHT_BUTTON
-from rafcon.gui.helpers.label import create_menu, create_menu_separator, popup_menu
+from rafcon.gui.helpers.label import create_menu, create_menu_item, create_menu_separator, popup_menu
 from rafcon.gui.models.state_machine_manager import StateMachineManagerModel
 from rafcon.gui.views.execution_history import ExecutionHistoryView
 from rafcon.gui.singleton import state_machine_execution_model
 from rafcon.gui.config import global_gui_config
 import rafcon.gui.helpers.state_machine as gui_helper_state_machine
 
+from rafcon.gui.utils.gtk_utils import get_path_at_pos
 from rafcon.utils import log
 
 logger = log.get_logger(__name__)
@@ -181,7 +182,7 @@ class ExecutionHistoryTreeController(ExtendedController):
         final_string = menu_item_string
         if len(menu_item_string) > 2000:
             final_string = menu_item_string[:1000] + "\n...\n" + menu_item_string[-1000:]
-        menu_item = Gtk.MenuItem(label=final_string)
+        menu_item = create_menu_item(final_string, None)
         menu_item.set_sensitive(False)
         menu.append(menu_item)
 
@@ -250,7 +251,7 @@ class ExecutionHistoryTreeController(ExtendedController):
                 return
             x = int(event.x)
             y = int(event.y)
-            pthinfo = self.history_tree.get_path_at_pos(x, y)
+            pthinfo = get_path_at_pos(self.history_tree, x, y)
             if pthinfo is not None:
                 path, col, cellx, celly = pthinfo
                 self.history_tree.grab_focus()
@@ -261,7 +262,7 @@ class ExecutionHistoryTreeController(ExtendedController):
         if event.is_click(RIGHT_BUTTON):
             x = int(event.x)
             y = int(event.y)
-            pthinfo = self.history_tree.get_path_at_pos(x, y)
+            pthinfo = get_path_at_pos(self.history_tree, x, y)
             if pthinfo is not None:
                 path, col, cellx, celly = pthinfo
                 self.history_tree.grab_focus()
@@ -282,7 +283,7 @@ class ExecutionHistoryTreeController(ExtendedController):
                 self.append_string_to_menu(menu, "------------------------")
                 for key, data in scoped_data.items():
                     menu_item_string = "    %s (%s - %s):\t%s" % (
-                        data.name.replace("_", "__"), key, data.value_type, data.value)
+                        data.name, key, data.value_type, data.value)
                     self.append_string_to_menu(menu, menu_item_string)
 
                 if input_output_data:
@@ -296,7 +297,7 @@ class ExecutionHistoryTreeController(ExtendedController):
                         self.append_string_to_menu(menu, "------------------------")
 
                     for key, data in input_output_data.items():
-                        menu_item_string = "    %s :\t%s" % (key.replace("_", "__"), data)
+                        menu_item_string = "    %s :\t%s" % (key, data)
                         self.append_string_to_menu(menu, menu_item_string)
 
                 if state_reference:
@@ -310,8 +311,8 @@ class ExecutionHistoryTreeController(ExtendedController):
                 if isinstance(history_item, CallItem) and history_item.call_type_str == 'EXECUTE':
                     menu.append(create_menu_separator())
 
-                    menu_item = Gtk.MenuItem(label="Start From Here")
-                    menu_item.connect("activate", lambda w: self._on_start_from_here(history_item))
+                    menu_item = create_menu_item("Start From Here", None,
+                                                 lambda w: self._on_start_from_here(history_item))
                     menu.append(menu_item)
 
                 popup_menu(menu, event)

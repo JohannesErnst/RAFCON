@@ -6,6 +6,7 @@ from rafcon.gui.controllers.utils.extended_controller import ExtendedController
 from rafcon.gui.models.state_machine_manager import StateMachineManagerModel
 from rafcon.gui.views.breakpoints import BreakpointsView
 from rafcon.utils import log
+from rafcon.gui.utils.gtk_utils import set_cell_padding
 
 logger = log.get_logger(__name__)
 
@@ -61,6 +62,7 @@ class BreakpointsController(ExtendedController):
         column_path = Gtk.TreeViewColumn("Path", renderer_path, text=self.COL_PATH)
         column_path.set_expand(True)
         self.breakpoints_tree.append_column(column_path)
+        set_cell_padding(self.breakpoints_tree)
 
         # Note: COL_STATE_ID (column 4) is hidden, used only as key for lookups
 

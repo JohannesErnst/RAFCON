@@ -63,7 +63,7 @@ def test_drag_and_drop_test(gui):
 
     gui(create_models)
 
-    # TODO test should use real SelectionData objects and motion to provide selection
+    # TODO test should use real motion to provide selection
     # -> currently very limited test scenario
     # TODO test needs check on position -> is the state drawn where it was dropped?
 
@@ -86,47 +86,43 @@ def test_drag_and_drop_test(gui):
     # generic and unit_test_state_machines in library tree index 1 is unit_test_state_machines
     gui(library_tree_controller.view.get_selection().select_path, (1, 0))
 
-    selection_data = StructHelper(0, 0, None)
     state_machine_m = sm_manager_model.get_selected_state_machine_model()
 
     # insert state in root_state
     print("insert state in root_state")
-    gui(graphical_editor_controller.on_drag_motion, None, None, 200, 200, None)
+    gui(graphical_editor_controller.on_drag_motion, 200, 200)
     # Override selection
     state_m = state_machine_m.root_state
     gui(state_machine_m.selection.set, [state_m])
-    gui(library_tree_controller.on_drag_data_get, library_tree_controller.view, None, selection_data, 0,
-                      None)
-    gui(graphical_editor_controller.on_drag_data_received, None, None, 200, 200, selection_data, None,
-                      None)
+    state_id = gui(library_tree_controller.on_drag_data_get)
+    gui(graphical_editor_controller.on_drag_data_received, 200, 200, state_id)
     assert len(sm_manager_model.get_selected_state_machine_model().root_state.state.states) == 2
 
     # insert state from IconView
     print("insert state from IconView")
-    gui(graphical_editor_controller.on_drag_motion, None, None, 300, 300, None)
+    gui(graphical_editor_controller.on_drag_motion, 300, 300)
     # Override selection
     state_m = state_machine_m.root_state
     gui(state_machine_m.selection.set, [state_m])
-    gui(state_icon_controller.on_mouse_motion, None, StructHelper(30, 15, None))
-    gui(state_icon_controller.on_drag_data_get, None, None, selection_data, None, None)
-    gui(graphical_editor_controller.on_drag_data_received, None, None, 300, 300, selection_data, None,
-                      None)
+    gui(state_icon_controller.on_mouse_motion, None, StructHelper(20, 15, None))
+    state_id = gui(state_icon_controller.on_drag_data_get)
+    gui(graphical_editor_controller.on_drag_data_received, 300, 300, state_id)
     assert len(sm_manager_model.get_selected_state_machine_model().root_state.state.states) == 3
 
     # insert state next to root state
     print("insert state next to root state")
     # Position (0, 0) in left above the root state
-    gui(graphical_editor_controller.on_drag_motion, None, None, 0, 0, None)
-    gui(state_icon_controller.on_mouse_motion, None, StructHelper(30, 15, None))
-    gui(state_icon_controller.on_drag_data_get, None, None, selection_data, None, None)
+    gui(graphical_editor_controller.on_drag_motion, 0, 0)
+    gui(state_icon_controller.on_mouse_motion, None, StructHelper(20, 15, None))
+    state_id = gui(state_icon_controller.on_drag_data_get)
     gui.expected_warnings += 1
 
     # insert state in state1
     print("insert state in state1")
     state_m = state_machine_m.root_state.states['State1']
     gui(state_machine_m.selection.set, [state_m])
-    gui(library_tree_controller.on_drag_data_get, library_tree_controller.view, None, selection_data, 0, None)
-    gui(graphical_editor_controller.on_drag_data_received, None, None, 20, 20, selection_data, None, None)
+    state_id = gui(library_tree_controller.on_drag_data_get)
+    gui(graphical_editor_controller.on_drag_data_received, 20, 20, state_id)
     assert len(sm_manager_model.get_selected_state_machine_model().root_state.state.states['State1'].states) == 1
 
 

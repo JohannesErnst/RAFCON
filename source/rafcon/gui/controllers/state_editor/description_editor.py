@@ -42,7 +42,7 @@ class DescriptionEditorController(EditorController):
     def register_view(self, view):
         super(DescriptionEditorController, self).register_view(view)
 
-        view.textview.connect('size-allocate', self.scroll_to_bottom)
+        self.connect_signal(view.scrollable.get_vadjustment(), 'changed', self.scroll_to_bottom)
 
         if isinstance(self.model.state, LibraryState) or self.model.state.get_next_upper_library_root_state():
             view.textview.set_sensitive(True)

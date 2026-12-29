@@ -21,6 +21,7 @@ import rafcon.gui.helpers.label as gui_helper_label
 from rafcon.gui.config import global_gui_config
 from rafcon.gui.design_config import global_design_config
 from rafcon.gui.utils import constants
+from rafcon.gui.utils.gtk_utils import append_to_box
 from rafcon.utils import log
 
 logger = log.get_logger(__name__)
@@ -42,7 +43,6 @@ class EditorView(View):
 
         # create title view port widget
         source_title = gui_helper_label.create_widget_title(name)
-        source_title.show_all()
 
         # prepare frame for the text editor
         editor_frame = Gtk.Frame()
@@ -73,24 +73,24 @@ class EditorView(View):
         # wrap text view with scroller window
         scrollable = Gtk.ScrolledWindow()
         scrollable.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        scrollable.add(self.textview)
+        scrollable.set_child(self.textview)
         self.scrollable = scrollable
 
         # wrap scroller window with Gtk.Frame for proper viewing
-        editor_frame.add(scrollable)
+        editor_frame.set_child(scrollable)
 
         # fill top widget vbox with title view port, source view and text view within
-        vbox.pack_start(source_title, False, True, 0)
+        append_to_box(vbox, source_title)
         self.spacer_frame = None
         if self.run_with_spacer:
             # with spacer a Gtk.Frame object is used as spacer and its is with the source view in one hbox
             hbox_frame = Gtk.Box.new(Gtk.Orientation.HORIZONTAL, 0)
             self.spacer_frame = Gtk.Frame()
-            hbox_frame.pack_end(self.spacer_frame, expand=False, fill=False, padding=0)
-            hbox_frame.pack_start(editor_frame, expand=True, fill=True, padding=0)
-            vbox.pack_start(hbox_frame, expand=True, fill=True, padding=0)
+            append_to_box(hbox_frame, editor_frame, expand=True)
+            append_to_box(hbox_frame, self.spacer_frame)
+            append_to_box(vbox, hbox_frame, expand=True)
         else:
-            vbox.pack_start(editor_frame, expand=True, fill=True, padding=0)
+            append_to_box(vbox, editor_frame, expand=True)
 
         self['editor_frame'] = vbox
 
@@ -145,10 +145,12 @@ class EditorView(View):
         :return:
         """
         line_number, line_offset = self.get_cursor_position()
-        # Gtk.TextBuffer.set_text deletes and re-inserts the whole content; group both into a single undo step
-        self.get_buffer().begin_user_action()
-        self.get_buffer().set_text(text)
-        self.get_buffer().end_user_action()
+        # Gtk.TextBuffer.set_text would clear the undo history; delete and re-insert the content as a single undo step
+        text_buffer = self.get_buffer()
+        text_buffer.begin_user_action()
+        text_buffer.delete(*text_buffer.get_bounds())
+        text_buffer.insert(text_buffer.get_start_iter(), text)
+        text_buffer.end_user_action()
         self.set_cursor_position(line_number, line_offset)
 
     def set_enabled(self, on, text=None):
@@ -185,9 +187,9 @@ class EditorView(View):
 
     def set_cursor_position(self, line_number, line_offset):
         text_buffer = self.get_buffer()
-        new_p_iter = text_buffer.get_iter_at_line(line_number)
+        new_p_iter = text_buffer.get_iter_at_line(line_number).iter
         if new_p_iter.get_chars_in_line() >= line_offset:
-            new_p_iter = text_buffer.get_iter_at_line_offset(line_number, line_offset)
+            new_p_iter = text_buffer.get_iter_at_line_offset(line_number, line_offset).iter
         else:
             logger.debug("Line has not enough chars %s %s", (line_number, line_offset), new_p_iter.get_chars_in_line())
         if new_p_iter.is_cursor_position():

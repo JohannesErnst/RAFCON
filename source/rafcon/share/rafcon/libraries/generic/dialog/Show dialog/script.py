@@ -1,4 +1,5 @@
 from gi.repository import Gtk
+from rafcon.gui.helpers.events import connect_key_press
 from rafcon.gui.utils.dialog import get_root_window, RAFCONButtonDialog
 
 
@@ -12,7 +13,7 @@ class RAFCONShowDialog(RAFCONButtonDialog):
                                     button_texts=options)
 
         if key_mapping:
-            self.connect('key-press-event', self.on_dialog_key_press, key_mapping, options)
+            connect_key_press(self, self.on_dialog_key_press, key_mapping, options)
 
     def on_dialog_key_press(self, dialog, event, key_mapping, buttons):
         from gi.repository import Gdk

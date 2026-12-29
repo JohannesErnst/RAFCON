@@ -30,7 +30,7 @@ from functools import partial
 from rafcon.core.states.library_state import LibraryState
 from rafcon.core.storage import storage
 from rafcon.gui.config import global_gui_config
-from rafcon.gui.helpers.events import connect_mouse_press, LEFT_BUTTON, RIGHT_BUTTON
+from rafcon.gui.helpers.events import connect_drag_source, connect_mouse_press, LEFT_BUTTON, RIGHT_BUTTON
 from rafcon.gui.runtime_config import global_runtime_config
 from rafcon.gui.controllers.utils.extended_controller import ExtendedController
 from rafcon.gui.models.library_manager import LibraryManagerModel
@@ -41,6 +41,7 @@ import rafcon.gui.singleton as gui_singletons
 from rafcon.gui.utils import constants
 from rafcon.gui.utils.dialog import RAFCONButtonDialog, RAFCONInputDialog
 from rafcon.gui.interface import open_folder
+from rafcon.gui.utils.gtk_utils import get_path_at_pos
 from rafcon.utils import log
 
 logger = log.get_logger(__name__)
@@ -73,9 +74,6 @@ class LibraryTreeController(ExtendedController):
         view.set_model(self.filter)
         view.set_tooltip_column(3)
 
-        # Gtk TODO: solve via Gtk.TargetList? https://python-gtk-3-tutorial.readthedocs.io/en/latest/drag_and_drop.html
-        view.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, [Gtk.TargetEntry.new('STRING', 0, 0)], Gdk.DragAction.COPY)
-
         self.library_row_iter_dict_by_library_path = {}
         self.__expansion_state = None
 
@@ -84,9 +82,7 @@ class LibraryTreeController(ExtendedController):
     def register_view(self, view):
         super(LibraryTreeController, self).register_view(view)
         connect_mouse_press(self.view, self.mouse_click)
-
-        self.view.connect("drag-data-get", self.on_drag_data_get)
-        self.view.connect("drag-begin", self.on_drag_begin)
+        connect_drag_source(self.view, self.on_drag_data_get)
 
     def generate_right_click_menu(self, kind='library'):
         menu = create_menu()
@@ -176,7 +172,7 @@ class LibraryTreeController(ExtendedController):
 
             x = int(event.x)
             y = int(event.y)
-            pthinfo = self.view.get_path_at_pos(x, y)
+            pthinfo = get_path_at_pos(self.view, x, y)
             if pthinfo is not None:
                 path, col, cellx, celly = pthinfo
                 self.view.grab_focus()
@@ -283,26 +279,10 @@ class LibraryTreeController(ExtendedController):
             for child_library_key, child_library_item in library_item.items():
                 self.insert_rec(tree_item, child_library_key, child_library_item, library_path, library_root_path)
 
-    def on_drag_data_get(self, widget, context, data, info, time):
-        """dragged state is inserted and its state_id sent to the receiver
-
-        :param widget:
-        :param context:
-        :param data: SelectionData: contains state_id
-        :param info:
-        :param time:
-        """
-        library_state = self._get_selected_library_state()
+    def on_drag_data_get(self):
+        """dragged state is inserted and its state_id sent to the receiver"""
         import rafcon.gui.helpers.state_machine as gui_helper_state_machine
-        gui_helper_state_machine.add_state_by_drag_and_drop(library_state, data)
-
-    def on_drag_begin(self, widget, context):
-        """replace drag icon
-
-        :param widget:
-        :param context:
-        """
-        pass
+        return gui_helper_state_machine.add_state_by_drag_and_drop(self._get_selected_library_state())
 
     def insert_button_clicked(self, widget, as_template=False):
         import rafcon.gui.helpers.state_machine as gui_helper_state_machine
@@ -349,10 +329,7 @@ class LibraryTreeController(ExtendedController):
         return state_machine
 
     def get_menu_item_text(self, menu_item):
-        assert isinstance(menu_item, Gtk.MenuItem)
-        menu_box = menu_item.get_child()
-        assert isinstance(menu_box, Gtk.Box)
-        return menu_box.get_children()[1].get_text()
+        return menu_item.get_label()
 
     def menu_item_add_library_root_clicked(self, widget):
 

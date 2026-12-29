@@ -9,8 +9,8 @@ import pytest
 
 import gi
 
-gi.require_version("Gdk", "3.0")
-gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "4.0")
+gi.require_version("Gtk", "4.0")
 
 from tests import utils as testing_utils
 from rafcon.utils import log
@@ -111,8 +111,8 @@ def _center_state_in_view(view, state_v):
     from gi.repository import Gdk
     from rafcon.gui.mygaphas.tools import MoveItemTool
 
-    view_center_x = view.get_allocated_width() / 2
-    view_center_y = view.get_allocated_height() / 2
+    view_center_x = view.get_width() / 2
+    view_center_y = view.get_height() / 2
     # pos state in view coordinates
     i_x, i_y = view.get_matrix_i2v(state_v).transform_point(
         state_v.width / 2, state_v.height / 2
@@ -131,8 +131,8 @@ def _assert_centered(view, state_v, tol=2.0):
     cx, cy = view.get_matrix_i2v(state_v).transform_point(
         state_v.width / 2.0, state_v.height / 2.0
     )
-    center_x = view.get_allocated_width() / 2.0
-    center_y = view.get_allocated_height() / 2.0
+    center_x = view.get_width() / 2.0
+    center_y = view.get_height() / 2.0
     assert abs(cx - center_x) <= tol, f"x off by {cx - center_x:.1f}px"
     assert abs(cy - center_y) <= tol, f"y off by {cy - center_y:.1f}px"
 
@@ -200,7 +200,7 @@ def _drag_to_right_border_until_autoscroll(gui, view, tool, move_event, monkeypa
     monkeypatch.setattr(tool, "_on_autoscroll", count_cycle)
 
     start_x = move_event.x
-    border_x = view.get_allocated_width() - tool._margin / 2.0
+    border_x = view.get_width() - tool._margin / 2.0
     num_steps = 5
     for step in range(1, num_steps + 1):
         move_event.x = start_x + (border_x - start_x) * step / num_steps

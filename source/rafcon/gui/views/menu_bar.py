@@ -14,11 +14,11 @@
 # Rico Belder <rico.belder@dlr.de>
 # Sebastian Brunner <sebastian.brunner@dlr.de>
 
-from gi.repository import Gtk
 from rafcon.design_patterns.mvc.view import View
 
 from rafcon.gui import glade
 from rafcon.gui.config import global_gui_config
+from rafcon.gui.helpers.menu import CheckMenuItem
 from rafcon.gui.helpers.label import create_menu, set_icon_and_text_box_of_menu_item
 from rafcon.gui.utils import constants
 
@@ -88,17 +88,14 @@ class MenuBarView(View):
 
     sub_menus = ['submenu_file', 'submenu_edit', 'submenu_view', 'submenu_execution', 'submenu_help']
 
+    default_accelerators = {'new': '<control>N', 'open': '<control>O', 'save': '<control>S', 'quit': '<control>Q',
+                            'cut': '<control>X', 'copy': '<control>C', 'paste': '<control>V'}
+
     def __init__(self):
         super().__init__(builder_filename=glade.get_glade_path('menu_bar.glade'), parent='menubar')
 
-        self.insert_accelerators = {'new': Gtk.accelerator_parse('<control>N'),
-                                    'open': Gtk.accelerator_parse('<control>O'),
-                                    'save': Gtk.accelerator_parse('<control>S'),
-                                    'quit': Gtk.accelerator_parse('<control>Q'),
-                                    'cut': Gtk.accelerator_parse('<control>X'),
-                                    'copy': Gtk.accelerator_parse('<control>C'),
-                                    'paste': Gtk.accelerator_parse('<control>V'),
-                                    }
+        for name, accelerator in self.default_accelerators.items():
+            self.set_menu_item_accelerator(name, accelerator)
         self.sub_menu_open_recently = create_menu()
         self['open_recent'].set_submenu(self.sub_menu_open_recently)
 
@@ -111,26 +108,15 @@ class MenuBarView(View):
                 if shortcuts:
                     main_shortcut = shortcuts[0] if isinstance(shortcuts, list) else shortcuts
                     self.set_menu_item_accelerator(menu_item_name, main_shortcut)
-        for sub_menu_name in self.sub_menus:
-            sub_menu = self[sub_menu_name]
-            sub_menu.set_reserve_toggle_size(False)
 
     def set_menu_item_icon(self, menu_item_name, uni_code=None):
         menu_item = self[menu_item_name]
-        # do not touch e.g. CheckMenuItems, only Gtk.MenuItem
-        if type(menu_item) == Gtk.MenuItem:
+        # do not touch e.g. CheckMenuItems, only normal menu items
+        if not isinstance(menu_item, CheckMenuItem):
             set_icon_and_text_box_of_menu_item(menu_item, uni_code)
 
     def set_menu_item_sensitive(self, menu_item_name, sensitive):
         self[menu_item_name].set_sensitive(sensitive)
 
     def set_menu_item_accelerator(self, menu_item_name, accel_code, remove_old=False):
-        menu_item = self[menu_item_name]
-        # the accelerator group is not defined any more in the glade file
-        if remove_old:
-            if menu_item_name in self.insert_accelerators:
-                key, mod = self.insert_accelerators[menu_item_name]
-                menu_item.remove_accelerator(self['accelgroup1'], key, mod)
-        key, mod = Gtk.accelerator_parse(accel_code)
-        menu_item.add_accelerator("activate", self['accelgroup1'], key, mod, Gtk.AccelFlags.VISIBLE)
-        self.insert_accelerators[menu_item_name] = (key, mod)
+        self[menu_item_name].set_accelerator(accel_code)

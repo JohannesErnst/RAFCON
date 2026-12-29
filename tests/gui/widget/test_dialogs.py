@@ -84,7 +84,7 @@ def test_dialog_test(gui):
         button = dialog_window.buttons[index]
         assert str(button.get_label()) == button_texts[index]
 
-    gui(button.clicked)
+    gui(button.emit, 'clicked')
     sync_event.wait()
     gui(dialog_window.destroy)
     if result:
@@ -95,7 +95,7 @@ def test_dialog_test(gui):
     gui(dialog_window.entry.set_text, test_text)
     gui(dialog_window.checkbox.set_active, True)
     # Represents hitting the enter button
-    gui(dialog_window.entry.activate)
+    gui(dialog_window.entry.emit, 'activate')
     sync_event.wait()
     gui(dialog_window.destroy)
     if result:
@@ -158,7 +158,7 @@ def test_run_dialog(gui):
     assert gui(run, lambda window: window.hide())[1] == Gtk.ResponseType.NONE
     assert gui(run, lambda window: window.destroy())[1] == Gtk.ResponseType.NONE
 
-    window, response = gui(run, lambda window: window.buttons[1].clicked(),
+    window, response = gui(run, lambda window: window.buttons[1].emit('clicked'),
                            lambda: dialog.RAFCONButtonDialog("text", ["first", "second"]))
     assert response == 2
     gui(window.destroy)

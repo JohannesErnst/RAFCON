@@ -14,16 +14,19 @@
 import os
 
 from rafcon.core import interface as core_interface
+from rafcon.utils import log
+
+logger = log.get_logger(__name__)
 
 
 def add_library_root_path_to_shortcut_folders_of_dialog(dialog):
-    from gi.repository import GLib
+    from gi.repository import Gio, GLib
     from rafcon.gui.singleton import library_manager
     library_paths = library_manager.library_root_paths
     library_keys = sorted(library_paths)
     for library_key in library_keys:
         try:
-            dialog.add_shortcut_folder(library_paths[library_key])
+            dialog.add_shortcut_folder(Gio.File.new_for_path(library_paths[library_key]))
         except GLib.GError:
             # this occurs if the shortcut file already exists
             # unfortunately dialog.list_shortcut_folders() does not work
@@ -42,9 +45,9 @@ def open_folder(query, default_path=None):
     :return: Path selected by the user or `default_path` if no path was specified or None if none of the paths is valid
     :rtype: str
     """
-    from gi.repository import Gtk
-    from rafcon.gui.utils.dialog import run_dialog
-    from os.path import expanduser, pathsep, dirname, isdir
+    from gi.repository import Gio, Gtk
+    from rafcon.gui.utils.dialog import get_selected_path, run_dialog
+    from os.path import expanduser, join, pathsep, dirname, isdir
     from rafcon.gui.singleton import main_window_controller
     from rafcon.gui.runtime_config import global_runtime_config
     last_path = global_runtime_config.get_config_value('LAST_PATH_OPEN_SAVE', "")
@@ -63,11 +66,10 @@ def open_folder(query, default_path=None):
     dialog.set_default_response(Gtk.ResponseType.OK)
     if main_window_controller:
         dialog.set_transient_for(main_window_controller.view.get_parent_widget())
-    dialog.set_current_folder(last_path)
+    dialog.set_current_folder(Gio.File.new_for_path(last_path))
     if selected_filename is not None:
-        dialog.select_filename(selected_filename)
+        dialog.set_file(Gio.File.new_for_path(join(last_path, selected_filename)))
 
-    dialog.set_show_hidden(False)
 
     # Add library roots to list of shortcut folders
     add_library_root_path_to_shortcut_folders_of_dialog(dialog)
@@ -80,7 +82,7 @@ def open_folder(query, default_path=None):
             return default_path
         return None
 
-    path = dialog.get_filename()
+    path = get_selected_path(dialog)
     dialog.destroy()
 
     if os.path.isdir(path):
@@ -108,12 +110,13 @@ def create_folder(query, default_name=None, default_path=None, current_folder=No
       paths is valid
     :rtype: str
     """
-    from gi.repository import Gtk
-    from rafcon.gui.utils.dialog import run_dialog
+    from gi.repository import Gio, Gtk
+    from rafcon.gui.utils.dialog import get_selected_path, run_dialog
     from os.path import expanduser, dirname, join, exists, isdir
     from rafcon.core.storage.storage import STATEMACHINE_FILE
     from rafcon.gui.singleton import main_window_controller
     from rafcon.gui.runtime_config import global_runtime_config
+    from rafcon.gui.utils.gtk_utils import append_to_box
     last_path = global_runtime_config.get_config_value('LAST_PATH_OPEN_SAVE', "")
 
     if last_path and isdir(last_path) and not exists(join(last_path, STATEMACHINE_FILE)):
@@ -124,7 +127,7 @@ def create_folder(query, default_name=None, default_path=None, current_folder=No
         last_path = expanduser('~')
 
     dialog = Gtk.FileChooserDialog(title=query, transient_for=None,
-                                   action=Gtk.FileChooserAction.CREATE_FOLDER)
+                                   action=Gtk.FileChooserAction.SELECT_FOLDER)
     dialog.add_buttons(_("Cancel"), Gtk.ResponseType.CANCEL,
                        _("Open"), Gtk.ResponseType.OK)
     # dialog.add_buttons(Gtk.ButtonsType.OK_CANCEL)
@@ -132,12 +135,17 @@ def create_folder(query, default_name=None, default_path=None, current_folder=No
     dialog.set_default_response(Gtk.ResponseType.OK)
     if main_window_controller:
         dialog.set_transient_for(main_window_controller.view.get_parent_widget())
-    dialog.set_current_folder(last_path)
+    dialog.set_current_folder(Gio.File.new_for_path(last_path))
     if current_folder:
-        dialog.set_current_folder(current_folder)
-    if default_name:
-        dialog.set_current_name(default_name)
-    dialog.set_show_hidden(False)
+        dialog.set_current_folder(Gio.File.new_for_path(current_folder))
+
+    # A file chooser cannot ask for the name of a new folder, therefore the dialog gets an additional entry for the name
+    name_entry = Gtk.Entry(text=default_name or "", activates_default=True, hexpand=True)
+    name_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10,
+                       margin_start=20, margin_end=20, margin_top=10, margin_bottom=10)
+    name_box.append(Gtk.Label(label=_("Name")))
+    name_box.append(name_entry)
+    dialog.get_content_area().prepend(name_box)
 
     # Add library roots to list of shortcut folders
     add_library_root_path_to_shortcut_folders_of_dialog(dialog)
@@ -156,12 +164,13 @@ def create_folder(query, default_name=None, default_path=None, current_folder=No
                     return default
             return None
 
-        path = dialog.get_filename()
+        # An empty name stands for the chosen folder itself
+        path = os.path.join(get_selected_path(dialog), name_entry.get_text().strip()).rstrip("/")
 
         # Check if trying to save inside another state machine
         parent_folder_path = os.path.dirname(path)
         if 'statemachine.json' in os.listdir(parent_folder_path):
-            popup = Gtk.Dialog(title='Invalid state machine path', transient_for=dialog, flags=0)
+            popup = Gtk.Dialog(title='Invalid state machine path', transient_for=dialog)
             popup.add_buttons(_("OK"), Gtk.ResponseType.ACCEPT)
             text = 'You are trying to save the state machine inside another state machine:\n'\
                    '"{}"\n\n'\
@@ -173,25 +182,27 @@ def create_folder(query, default_name=None, default_path=None, current_folder=No
             label.set_margin_end(20)
             label.set_margin_top(15)
             label.set_margin_bottom(15)
-            popup.get_content_area().pack_start(label, True, True, 0)
-            label.show()
+            append_to_box(popup.get_content_area(), label, expand=True)
             popup.set_transient_for(dialog)
             response = run_dialog(popup)
             popup.destroy()
 
-            # Delete the folder that was created during selection
-            os.rmdir(path)
-
             # Set path to the parent of the state machine
             path = os.path.dirname(parent_folder_path)
-            dialog.set_current_folder(path)
+            dialog.set_current_folder(Gio.File.new_for_path(path))
+            continue
+
+        try:
+            os.makedirs(path, exist_ok=True)
+        except OSError as e:
+            logger.error("Cannot create the folder {0}: {1}".format(path, e))
             continue
 
         # Give a warning if the path already contains files
         files_in_path = os.listdir(path)
         if files_in_path:
             path_list = path.split('/')
-            popup = Gtk.Dialog(title='Path confirmation', transient_for=dialog, flags=0)
+            popup = Gtk.Dialog(title='Path confirmation', transient_for=dialog)
             popup.add_buttons(_("Cancel"), Gtk.ResponseType.REJECT, _("OK"), Gtk.ResponseType.ACCEPT)
             text = 'Do you want to choose "{}" as a root folder?\n'\
                    'The {} file(s)/folder(s) inside will be deleted!'\
@@ -201,15 +212,14 @@ def create_folder(query, default_name=None, default_path=None, current_folder=No
             label.set_margin_end(20)
             label.set_margin_top(15)
             label.set_margin_bottom(15)
-            popup.get_content_area().pack_start(label, True, True, 0)
-            label.show()
+            append_to_box(popup.get_content_area(), label, expand=True)
             popup.set_transient_for(dialog)
             response = run_dialog(popup)
             popup.destroy()
 
             if not response == Gtk.ResponseType.ACCEPT:
                 path = '/'.join(path_list[:-1])
-                dialog.set_current_folder(path)
+                dialog.set_current_folder(Gio.File.new_for_path(path))
             else:
                 confirmed = 1
         else:
@@ -242,8 +252,8 @@ def save_folder(query, default_name=None):
     :rtype: str
     """
     from os.path import expanduser, dirname, join, exists, isdir
-    from gi.repository import Gtk
-    from rafcon.gui.utils.dialog import run_dialog
+    from gi.repository import Gio, Gtk
+    from rafcon.gui.utils.dialog import get_selected_path, run_dialog
     from rafcon.core.storage.storage import STATEMACHINE_FILE
     from rafcon.gui.singleton import main_window_controller
     from rafcon.gui.runtime_config import global_runtime_config
@@ -264,10 +274,9 @@ def save_folder(query, default_name=None):
     dialog.set_default_response(Gtk.ResponseType.OK)
     if main_window_controller:
         dialog.set_transient_for(main_window_controller.view.get_parent_widget())
-    dialog.set_current_folder(last_path)
+    dialog.set_current_folder(Gio.File.new_for_path(last_path))
     if default_name:
         dialog.set_current_name(default_name)
-    dialog.set_show_hidden(False)
 
     # Add library roots to list of shortcut folders
     add_library_root_path_to_shortcut_folders_of_dialog(dialog)
@@ -278,7 +287,7 @@ def save_folder(query, default_name=None):
         dialog.destroy()
         return None
 
-    path = dialog.get_filename()
+    path = get_selected_path(dialog)
     dialog.destroy()
 
     # check path existence

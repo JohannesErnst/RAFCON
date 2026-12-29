@@ -16,6 +16,7 @@ from rafcon.gui.config import global_gui_config
 from rafcon.gui.views.logging_console import LoggingConsoleView
 import rafcon.gui.helpers.label as gui_helper_label
 from rafcon.gui.utils import constants
+from rafcon.gui.utils.gtk_utils import append_to_box
 
 
 class DebugConsoleView(View):
@@ -26,7 +27,7 @@ class DebugConsoleView(View):
         # Logging text view
         ######################################################
         self.logging_console_view = LoggingConsoleView()
-        self['console'].pack_start(self.logging_console_view.get_parent_widget(), True, True, 0)
+        append_to_box(self['console'], self.logging_console_view.get_parent_widget(), expand=True)
         self.logging_console_view.get_parent_widget().show()
         self['button_follow_logging'].set_active(global_gui_config.get_config_value('CONSOLE_FOLLOW_LOGGING', True))
         self['button_show_verbose'].set_active(global_gui_config.get_config_value('LOGGING_SHOW_VERBOSE', True))
@@ -34,7 +35,7 @@ class DebugConsoleView(View):
         self['button_show_info'].set_active(global_gui_config.get_config_value('LOGGING_SHOW_INFO', True))
         self['button_show_warning'].set_active(global_gui_config.get_config_value('LOGGING_SHOW_WARNING', True))
         self['button_show_error'].set_active(global_gui_config.get_config_value('LOGGING_SHOW_ERROR', True))
-        self['undock_console_button'].set_image(gui_helper_label.create_button_label(constants.BUTTON_UNDOCK))
+        self['undock_console_button'].set_child(gui_helper_label.create_button_label(constants.BUTTON_UNDOCK))
         self['undock_console_button'].set_tooltip_text("Undock debug console widget")
-        self['console_hide_button'].set_image(gui_helper_label.create_button_label(constants.BUTTON_DOWNA))
+        self['console_hide_button'].set_child(gui_helper_label.create_button_label(constants.BUTTON_DOWNA))
         gui_helper_label.ellipsize_labels_recursively(self['debug_console_button_hbox'])

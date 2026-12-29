@@ -305,11 +305,10 @@ def wait_for_gui():
 
 def run_gui_thread(gui_config=None, runtime_config=None):
     import gi
-    gi.require_version("Gtk", "3.0")
-    gi.require_version("Gdk", "3.0")
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Gdk", "4.0")
 
     from gi.repository import GLib
-    from gi.repository import Gdk
     from rafcon.core.start import reactor_required
     from rafcon.gui.start import start_gtk, install_reactor
     from rafcon.utils.i18n import setup_l10n
@@ -326,7 +325,6 @@ def run_gui_thread(gui_config=None, runtime_config=None):
 
     initialize_environment_gui(gui_config, runtime_config)
     main_window_view = MainWindowView()
-    main_window_view.get_parent_widget().set_gravity(Gdk.Gravity.STATIC)
     MainWindowController(rafcon.gui.singleton.state_machine_manager_model, main_window_view)
 
     print("run_gui thread: ", current_thread(), current_thread().ident, "gui.singleton thread ident:", \
@@ -536,9 +534,9 @@ def wait_for_execution_engine_sync_counter(target_value, logger, timeout=5):
 
 def focus_graphical_editor_in_page(page):
     from rafcon.gui.mygaphas.view import ExtendedGtkView as GaphasEditor
-    graphical_controller = page.get_children()[0]
+    graphical_controller = page.get_first_child()
     if not isinstance(graphical_controller, GaphasEditor):
-        graphical_controller = graphical_controller.get_children()[0]
+        graphical_controller = graphical_controller.get_first_child()
     graphical_controller.grab_focus()
 
 

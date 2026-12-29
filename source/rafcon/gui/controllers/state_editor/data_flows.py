@@ -32,6 +32,7 @@ from rafcon.gui.controllers.state_editor.linkage_list import LinkageListControll
 from rafcon.gui.models.container_state import ContainerStateModel
 from rafcon.gui.utils.notification_overview import NotificationOverview
 from rafcon.utils import log, type_helpers
+from rafcon.gui.helpers.events import connect_focus_in
 import rafcon.gui.helpers.state_machine as gui_helper_state_machine
 
 logger = log.get_logger(__name__)
@@ -132,7 +133,7 @@ class StateDataFlowsListController(LinkageListController):
             self.connect_signal(view['to_state_combo'], "edited", self.on_combo_changed_to_state)
             self.connect_signal(view['to_key_combo'], "edited", self.on_combo_changed_to_key)
 
-        self.tree_view.connect("grab-focus", self.on_focus)
+        connect_focus_in(self.tree_view, self.on_focus)
         self.update(initiator='"register view"')
 
     def find_free_and_valid_data_flows(self, depend_to_state_id=None):

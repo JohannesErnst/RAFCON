@@ -20,7 +20,7 @@ import pathlib
 
 PRE_BUILD_SCRIPT_DIRECTORY = pathlib.Path(__file__).parent.resolve()
 SASS_PATH = str(PRE_BUILD_SCRIPT_DIRECTORY / "source" / "rafcon" / "share" / "themes" / "RAFCON" / "sass")
-CSS_PATH = str(PRE_BUILD_SCRIPT_DIRECTORY / "source" / "rafcon" / "share" / "themes" / "RAFCON" / "gtk-3.0")
+CSS_PATH = str(PRE_BUILD_SCRIPT_DIRECTORY / "source" / "rafcon" / "share" / "themes" / "RAFCON" / "gtk-4.0")
 
 class BuildMOFiles:
     description = "Create/update mo translation files"

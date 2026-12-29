@@ -134,8 +134,7 @@ class CornerHandlePainter(ItemPaintHovered):
             return
 
         view = self.view
-        allocation = view.get_allocation()
-        w, h = allocation.width, allocation.height
+        w, h = view.get_width(), view.get_height()
 
         cr.save()
         try:

@@ -18,28 +18,21 @@ $darker_asset_suffix: if($darker=='true', '-dark', $asset_suffix);
 
 * {
   background-clip: padding-box;
-  -GtkToolButton-icon-spacing: 4;
-  -GtkTextView-error-underline-color: $error_color;
 
-  -GtkScrolledWindow-scrollbar-spacing: 0;
 
-  -GtkToolItemGroup-expander-size: 11;
 
-  -GtkWidget-text-handle-width: 20;
-  -GtkWidget-text-handle-height: 20;
 
-  -GtkDialog-button-spacing: 4;
-  -GtkDialog-action-area-border: 0;
 
   // We use the outline properties to signal the focus properties
   outline-color: gtkalpha(currentColor, 0.3);
   outline-style: dashed;
   outline-offset: -3px;
-  outline-width: 1px;
-  -gtk-outline-radius: 2px;
+  outline-width: 0;
 
   font-family: 'Source Sans Pro';
 }
+
+*:focus-visible { outline-width: 1px; }
 
 
 //
@@ -51,7 +44,6 @@ $darker_asset_suffix: if($darker=='true', '-dark', $asset_suffix);
   background-color: if($transparency == 'true', transparentize($bg_color, 0.001), $bg_color); // without this headerbar transparency doesn't seem to work
 }
 
-*:disabled { -gtk-icon-effect: dim; }
 
 .gtkstyle-fallback {
   background-color: $bg_color;
@@ -323,18 +315,10 @@ $_dot_color: $selected_bg_color;
 
 @keyframes needs_attention {
   from {
-    background-image: -gtk-gradient(radial,
-                                    center center, 0,
-                                    center center, 0.01,
-                                    to($_dot_color),
-                                    to(transparent));
+    background-image: radial-gradient(circle closest-side, $_dot_color, transparent 2%);
   }
   to {
-    background-image: -gtk-gradient(radial,
-                                    center center, 0,
-                                    center center, 0.5,
-                                    to($selected_bg_color),
-                                    to(transparent));
+    background-image: radial-gradient(circle closest-side, $selected_bg_color, transparent 100%);
   }
 }
 
@@ -370,7 +354,6 @@ button {
 
   &:hover {
     @include button(hover);
-    -gtk-icon-effect: highlight;
   }
 
   &:active, &:checked {
@@ -543,11 +526,7 @@ button {
 
   %needs_attention {
     animation: needs_attention 150ms ease-in;
-    background-image: -gtk-gradient(radial,
-                                    center center, 0,
-                                    center center, 0.5,
-                                    to($_dot_color),
-                                    to(transparent));
+    background-image: radial-gradient(circle closest-side, $_dot_color, transparent 100%);
     background-size: 6px 6px, 6px 6px;
     background-repeat: no-repeat;
     @if $variant == 'light' { background-position: right 3px, right 4px; }
@@ -921,14 +900,16 @@ combobox {
 //
 // Toolbars
 //
-toolbar {
-  -GtkWidget-window-dragging: true;
+toolbar,
+.toolbar {
   padding: 4px;
   background-color: $bg_color;
 
   separator { background: none; }
-  &.horizontal separator { margin: 0 6px; }
-  &.vertical separator { margin: 6px 0; }
+  &.horizontal > separator { margin: 0 6px; min-width: 1px; }
+  &.vertical > separator { margin: 6px 0; min-height: 1px; }
+
+  button:not(:hover):not(:active):not(:checked) { @extend %undecorated_button; }
 
   .osd & { background-color: transparent; }
 
@@ -1068,7 +1049,6 @@ headerbar,
       box-shadow: none;
       padding-left: 10px;
       padding-right: 10px;
-      GtkArrow { -GtkArrow-arrow-scaling: 1; }
       .arrow {
         -gtk-icon-source: -gtk-icontheme('pan-down-symbolic');
       }
@@ -1469,13 +1449,6 @@ headerbar {
 //
 treeview.view {
   @at-root * {
-    -GtkTreeView-horizontal-separator: 25;
-    -GtkTreeView-vertical-separator: 8;
-    -GtkTreeView-grid-line-width: 1;
-    -GtkTreeView-grid-line-pattern: '-';
-    -GtkTreeView-tree-line-width: 1;
-    -GtkTreeView-tree-line-pattern: '';
-    -GtkTreeView-expander-size: 16;
   }
 
   color: $secondary_text_color;
@@ -1520,6 +1493,8 @@ treeview.view {
   }
 
   &.expander {
+    min-width: 16px;
+    min-height: 16px;
     -gtk-icon-source: -gtk-icontheme('pan-end-symbolic');
 
     &:dir(rtl) { -gtk-icon-source: -gtk-icontheme('pan-end-symbolic-rtl'); }
@@ -1611,7 +1586,6 @@ treeview.view {
 //
 menubar,
 .menubar {
-  -GtkWidget-window-dragging: true;
   padding: 0px;
   background-color: opacify($header_bg, 1);
   color: $header_fg;
@@ -1626,7 +1600,7 @@ menubar,
     border: solid transparent;
     border-width: 0;
 
-    &:hover { //Seems like it :hover even with keyboard focus
+    &:hover, &.selected {
       background-color: $selected_bg_color;
       color: $selected_fg_color;
     }
@@ -1637,38 +1611,26 @@ menubar,
   }
 }
 
-menu,
 .menu {
   $_menu_bg: if($variant=='light', $base_color, $bg_color);
-  margin: 4px;
-  padding: 0;
-  border-radius: 0;
-  background-color: $_menu_bg;
-  border: 1px solid $borders_color;
 
-  .csd & {
-    padding: 4px 0px;
+  > contents {
+    padding: 4px 0;
     border-radius: 2px;
-    border: none;
-  }
-
-  separator,
-  .csd & separator {
-    margin: 2px 0;
     background-color: $_menu_bg;
   }
 
-  // Firefox workaround
-  .separator:not(label),
-  .csd & .separator:not(label) { color: $_menu_bg; }
-  // Firefox workaround end
+  separator {
+    margin: 2px 0;
+    background-color: $_menu_bg;
+  }
 
   menuitem {
     min-height: 16px;
     min-width: 40px;
     padding: 5px;
     padding: 8px $padding_left;
-    &:hover {
+    &:hover, &:focus {
       color: $selected_fg_color;
       background-color: $selected_bg_color;
     }
@@ -1676,80 +1638,35 @@ menu,
       color: $insensitive_fg_color;
     }
 
-    //submenu indicators
-    arrow {
-      min-height: 16px;
-      min-width: 16px;
 
-      &:dir(ltr) {
-        -gtk-icon-source: -gtk-icontheme('pan-end-symbolic');
-        margin-left: 10px;
-      }
-      &:dir(rtl) {
-        -gtk-icon-source:-gtk-icontheme('pan-end-symbolic-rtl');
-        margin-right: 10px;
-      }
-    }
-    @at-root menuitem {
-      accelerator { color: gtkalpha(currentColor,0.55); }
-
-      check, radio {
-        min-height: 16px;
-        min-width: 16px;
-        &:dir(ltr) { margin-right: 6px; margin-left: 2px; }
-        &:dir(rtl) { margin-left: 6px; margin-right: 2px; }
-      }
-    }
-  }
-  // overflow buttons
-  > arrow {
-    @include button(undecorated);
-    min-width: 16px;
-    min-height: 16px;
-    padding: 4px;
-    background-color: $_menu_bg;
-    border-radius: 0;
-
-    &.top {
-      margin-top: -6px;
-      border-bottom: 1px solid mix($fg_color, $base_color, 10%);
-      -gtk-icon-source: -gtk-icontheme('pan-up-symbolic');
-    }
-    &.bottom {
-      margin-bottom: -6px;
-      border-top: 1px solid mix($fg_color, $base_color, 10%);
-      -gtk-icon-source: -gtk-icontheme('pan-down-symbolic');
-    }
-    &:hover { background-color: mix($fg_color, $base_color, 10%); }
-    &:disabled {
-      color: transparent;
-      background-color: transparent;
-      border-color: transparent ;
-    }
+    .menu-icon { min-width: 16px; margin-right: 8px; }
+    .accelerator { margin-left: 25px; color: gtkalpha(currentColor,0.55); }
+    > image { margin-left: 10px; }
+    check { min-height: 14px; min-width: 14px; }
   }
 }
 
 //
 // Popovers
 //
-popover,
 popover.background {
   $_popover_bg: if($variant=='light', $base_color, $bg_color);
-  padding: 2px;
-  border-radius: 3px;
-  background-clip: border-box;
-  background-color: $_popover_bg;
+  background-color: transparent;
 
-  box-shadow: 0 2px 6px 1px if($variant=='light', transparentize(black, 0.93), transparentize(black, 0.65));
-
-  .csd &, & { border: 1px solid darken($borders_color, 5%); }
+  > contents {
+    padding: 2px;
+    border-radius: 3px;
+    background-color: $_popover_bg;
+    border: 1px solid darken($borders_color, 5%);
+    box-shadow: 0 2px 6px 1px if($variant=='light', transparentize(black, 0.93), transparentize(black, 0.65));
+  }
 
   & separator { background-color: $_popover_bg; }
   label.separator { @extend label, .separator; } // Noice
 
-  > list,
-  > .view,
-  > toolbar {
+  > contents > list,
+  > contents > .view,
+  > contents > .toolbar {
     border-style: none;
     background-color: transparent;
   }
@@ -1887,7 +1804,7 @@ notebook {
         }
       }
 
-      > widget > label {
+      > box > label {
         padding:8px 1px;
       }
 
@@ -1908,8 +1825,6 @@ scrollbar {
 
   // disable steppers
   @at-root * {
-    -GtkScrollbar-has-backward-stepper: false;
-    -GtkScrollbar-has-forward-stepper: false;
   }
 
   background-color: $_scrollbar_bg_color;
@@ -2158,7 +2073,6 @@ scale {
     highlight,
     trough {
       border-radius: 5px;
-      -gtk-outline-radius: 7px;
     }
   }
 
@@ -2167,7 +2081,6 @@ scale {
     $_scale_trough_bg: if($variant == 'light', $button_border, darken($bg_color, 5%));
 
     outline-offset: 2px;
-    -gtk-outline-radius: 4.5px;
 
     border-radius: 2.5px;
     background-color: $_scale_trough_bg;
@@ -2739,7 +2652,6 @@ placessidebar {
       padding: 0;
       @extend button, .flat;
       border-radius: 100%;
-      -gtk-outline-radius: 100%;
 
       &:not(:hover):not(:active) > image { opacity: 0.5 };
     }
@@ -3006,7 +2918,6 @@ colorchooser .popover.osd { border-radius: 3px; }
 .content-view {
   background-color: $base_color;
 
-  &:hover { -gtk-icon-effect: highlight; }
 
   rubberband { @extend rubberband; }
 }
@@ -3034,7 +2945,6 @@ button.circular-button {
   min-width: 26px;
   min-height: 26px;
   border-radius: 50%;
-  -gtk-outline-radius: 50%;
 
   label { padding: 0; }
 }
@@ -3131,14 +3041,14 @@ decoration {
 headerbar,
 .titlebar {
 
-  &.default-decoration button.titlebutton { // no vertical padding for ssd buttons
+  &.default-decoration windowcontrols > button { // no vertical padding for ssd buttons
     padding: 0 4px;                        // already handled by the titlebar-padding
     min-width: 0;
     min-height: 0;
     margin: 0;
   }
 
-  button.titlebutton {
+  windowcontrols > button {
     padding: 0;
     min-width: 24px;
 

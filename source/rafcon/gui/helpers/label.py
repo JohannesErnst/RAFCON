@@ -17,11 +17,14 @@
 from gi.repository import Gtk
 from gi.repository import Gdk
 from gi.repository import Pango
+from gi.repository import PangoCairo
+from math import pi
 
 from rafcon.gui.utils import constants
 from rafcon.gui.config import global_gui_config
 from rafcon.gui.runtime_config import global_runtime_config
-from rafcon.gui.utils.gtk_utils import is_point_on_screen
+from rafcon.gui.helpers.menu import CheckMenuItem, Menu, MenuItem, MenuSeparator, popup_menu
+from rafcon.gui.utils.gtk_utils import append_to_box, get_children, parse_accelerator
 
 
 def create_tab_header_label(tab_name, icons):
@@ -30,21 +33,17 @@ def create_tab_header_label(tab_name, icons):
 
     :param tab_name: The label text of the tab, written in small letters and separated by underscores, e.g. states_tree
     :param icons: A dict mapping each tab_name to its corresponding icon
-    :return: The GTK Eventbox holding the tab label
+    :return: The GTK box holding the tab label
     """
-    tooltip_event_box = Gtk.EventBox()
-    tooltip_event_box.set_tooltip_text(tab_name)
-    tab_label = Gtk.Label()
+    tooltip_box = Gtk.Box()
+    tooltip_box.set_tooltip_text(tab_name)
     if global_gui_config.get_config_value('USE_ICONS_AS_TAB_LABELS', True):
+        tab_label = Gtk.Label()
         set_label_markup(tab_label, icons[tab_name], is_icon=True, size=constants.FONT_SIZE_BIG)
     else:
-        tab_label.set_text(get_widget_title(tab_name))
-        tab_label.set_angle(90)
-    tab_label.show()
-    tooltip_event_box.add(tab_label)
-    tooltip_event_box.set_visible_window(False)
-    tooltip_event_box.show()
-    return tooltip_event_box
+        tab_label = RotatedLabel(get_widget_title(tab_name))
+    append_to_box(tooltip_box, tab_label, expand=True)
+    return tooltip_box
 
 
 def create_label_widget_with_icon(icon, text, tooltip=None):
@@ -52,76 +51,52 @@ def create_label_widget_with_icon(icon, text, tooltip=None):
 
     icon_label = Gtk.Label()
     set_label_markup(icon_label, icon, is_icon=True)
-    icon_label.show()
-    hbox.pack_start(icon_label, False, True, 2)
+    append_to_box(hbox, icon_label, padding=2)
 
     text_label = Gtk.Label()
     set_label_markup(text_label, text, letter_spacing=constants.LETTER_SPACING_075PT)
     if tooltip is not None:
         text_label.set_tooltip_text(tooltip)
-    text_label.show()
-    hbox.pack_start(text_label, True, True, 2)
+    append_to_box(hbox, text_label, expand=True, padding=2)
 
-    hbox.show()
     return hbox
 
 
 def get_label_of_menu_item_box(menu_item):
-    return menu_item.get_child().get_children()[-1].get_text()
+    return menu_item.get_label()
 
 
 def set_icon_and_text_box_of_menu_item(menu_item, uni_code):
-    menu_item_child = menu_item.get_child()
-    # per default MenuItems created through the glade file have a AccelLabel as child
-    # this we have to delete at first, as we want a Box, with two labels
-    if isinstance(menu_item_child, Gtk.AccelLabel):
-        label_text = menu_item_child.get_text()
-
-        menu_item.remove(menu_item_child)
-
-        menu_box, icon_label, text_label = create_menu_box_with_icon_and_label(label_text)
-        menu_item.add(menu_box)
-        menu_box.show()
-
-        text_label.set_accel_widget(menu_item)
-    else:
-        box = menu_item_child
-        icon_label = box.get_children()[0]
-
-    # now add the awesome icon to the icon_label
     if uni_code is not None:
-        set_label_markup(icon_label, uni_code, is_icon=True)
+        set_label_markup(menu_item.icon_label, uni_code, is_icon=True)
 
 
 def create_menu():
     """Create an empty menu, to be filled with `menu.append` and shown with `popup_menu`"""
-    return Gtk.Menu()
+    return Menu()
 
 
 def create_menu_separator():
-    return Gtk.SeparatorMenuItem()
-
-
-def popup_menu(menu, event):
-    """Show a menu with all its items at the position of the mouse pointer
-
-    :param Gtk.Menu menu: The menu to be shown
-    :param MouseEvent event: The mouse event which opens the menu
-    """
-    menu.show_all()
-    menu.popup_at_pointer(None)  # GTK takes the position from the event that is currently handled
+    return MenuSeparator()
 
 
 def create_menu_item(label_text="", icon_code=constants.BUTTON_COPY, callback=None, callback_args=(),
                      accel_code=None, accel_group=None):
-    menu_item = Gtk.MenuItem()
-    menu_item.set_label(label_text)
+    """Create a menu item
+
+    :param str label_text: The text of the item
+    :param icon_code: The icon of the item
+    :param callback: Function to be called when the item is chosen
+    :param callback_args: Additional arguments of the callback
+    :param str accel_code: Shortcut to be shown in the item, the shortcut itself is handled by the `ShortcutManager`
+    :param accel_group: Not used any more
+    """
+    menu_item = MenuItem()
+    menu_item.set_text(label_text)
     set_icon_and_text_box_of_menu_item(menu_item, icon_code)
     if callback is not None:
         menu_item.connect("activate", callback, *callback_args)
-    if accel_code is not None and accel_group is not None:
-        key, mod = Gtk.accelerator_parse(accel_code)
-        menu_item.add_accelerator("activate", accel_group, key, mod, Gtk.AccelFlags.VISIBLE)
+    menu_item.set_accelerator(accel_code)
     return menu_item
 
 
@@ -146,11 +121,11 @@ def create_widget_title(title, widget_name=None):
     label = Gtk.Label.new(title)
     label.set_name("{}_title".format(widget_name))
     label.set_xalign(0.0)
-    eventbox = Gtk.EventBox()
-    eventbox.set_name("{}_title_eventbox".format(widget_name))
-    eventbox.get_style_context().add_class("widget-title")
-    eventbox.add(label)
-    return eventbox
+    box = Gtk.Box()
+    box.set_name("{}_title_eventbox".format(widget_name))
+    box.add_css_class("widget-title")
+    append_to_box(box, label, expand=True)
+    return box
 
 
 def create_button_label(icon, font_size=constants.FONT_SIZE_NORMAL):
@@ -162,21 +137,15 @@ def create_button_label(icon, font_size=constants.FONT_SIZE_NORMAL):
     """
     label = Gtk.Label()
     set_label_markup(label, icon, is_icon=True, size=font_size)
-    label.show()
     return label
 
 
 def set_button_children_size_request(widget):
-    try:
-        if not isinstance(widget, Gtk.Container):
-            return
-        for child in widget.get_children():
-            if isinstance(child, Gtk.Button):
-                child.set_size_request(constants.BUTTON_MIN_WIDTH, -1)
-            else:
-                set_button_children_size_request(child)
-    except AttributeError:
-        return
+    for child in get_children(widget):
+        if isinstance(child, Gtk.Button):
+            child.set_size_request(constants.BUTTON_MIN_WIDTH, -1)
+        else:
+            set_button_children_size_request(child)
 
 
 def get_widget_title(tab_label_text):
@@ -229,22 +198,24 @@ def set_notebook_title(notebook, page_num, title_label):
     return text
 
 
-def create_menu_box_with_icon_and_label(label_text):
-    """ Creates a MenuItem box, which is a replacement for the former ImageMenuItem. The box contains, a label
-        for the icon and one for the text.
+class RotatedLabel(Gtk.DrawingArea):
+    """A text written from bottom to top, for the tabs at the side of a notebook"""
 
-    :param label_text: The text, which is displayed for the text label
-    :return:
-    """
-    box = Gtk.Box.new(Gtk.Orientation.HORIZONTAL, 10)
-    box.set_border_width(0)
-    icon_label = Gtk.Label()
-    text_label = Gtk.AccelLabel.new(label_text)
-    text_label.set_xalign(0)
+    def __init__(self, text):
+        super(RotatedLabel, self).__init__()
+        self._layout = self.create_pango_layout(text)
+        width, height = self._layout.get_pixel_size()
+        self.set_content_width(height)
+        self.set_content_height(width)
+        self.set_draw_func(self._draw)
 
-    box.pack_start(icon_label, False, False, 0)
-    box.pack_start(text_label, True, True, 0)
-    return box, icon_label, text_label
+    def _draw(self, _, cr, width, height):
+        text_width, text_height = self._layout.get_pixel_size()
+        color = self.get_color()
+        cr.set_source_rgba(color.red, color.green, color.blue, color.alpha)
+        cr.translate((width - text_height) / 2., (height + text_width) / 2.)
+        cr.rotate(-pi / 2.)
+        PangoCairo.show_layout(cr, self._layout)
 
 
 def set_label_markup(label, text, is_icon=False, size=None, letter_spacing=None):
@@ -288,34 +259,28 @@ def set_label_markup(label, text, is_icon=False, size=None, letter_spacing=None)
 
 
 def set_window_size_and_position(window, window_key):
-    """Adjust GTK Window's size, position and maximized state according to the corresponding values in the
-    runtime_config file. The maximize method is triggered last to restore also the last stored size and position of the
-    window. If the runtime_config does not exist, or the corresponding values are missing in the file, default values
-    for the window size are used, and the mouse position is used to adjust the window's position.
+    """Adjust GTK Window's size and maximized state according to the corresponding values in the runtime_config file.
+
+    The maximize method is triggered last to restore also the last stored size of the window. If the runtime_config does
+    not exist, or the corresponding values are missing in the file, default values for the window size are used. The
+    position of the window is chosen by the window manager, applications can no longer set it.
 
     :param window: The GTK Window to be adjusted
     :param window_key: The window's key stored in the runtime config file
      """
     size = global_runtime_config.get_config_value(window_key + '_WINDOW_SIZE')
-    position = global_runtime_config.get_config_value(window_key + '_WINDOW_POS')
     maximized = global_runtime_config.get_config_value(window_key + '_WINDOW_MAXIMIZED')
 
-    # un-maximize here on purpose otherwise resize and reposition fails
+    # un-maximize here on purpose otherwise resize fails
     if not maximized:
         window.unmaximize()
 
     if not size:
         size = constants.WINDOW_SIZE[window_key + '_WINDOW']
-    window.resize(*size)
-    if position:
-        position = (max(0, position[0]), max(0, position[1]))
-        if is_point_on_screen(*position):
-            window.move(*position)
-    else:
-        window.set_position(Gtk.WindowPosition.MOUSE)
+    window.set_default_size(*size)
     if maximized:
         window.maximize()
-    window.show()
+    window.set_visible(True)
 
 
 def react_to_event(view, widget, event):
@@ -340,7 +305,7 @@ def react_to_event(view, widget, event):
     if not isinstance(widget, Gtk.Widget):
         return False
     # Either the widget itself or one of its children must be the focus widget within their toplevel
-    child_is_focus = False if not isinstance(widget, Gtk.Container) else bool(widget.get_focus_child())
+    child_is_focus = bool(widget.get_focus_child())
     if not child_is_focus and not widget.is_focus():
         return False
 
@@ -352,9 +317,7 @@ def react_to_event(view, widget, event):
         """
         if widget.has_focus():
             return True
-        if not isinstance(widget, Gtk.Container):
-            return False
-        return any(has_focus(child) for child in widget.get_children())
+        return any(has_focus(child) for child in get_children(widget))
     # Either, for any of widget or its children, has_focus must be True, in this case the widget has the global focus.
     if has_focus(widget):
         return True
@@ -373,13 +336,13 @@ def is_event_of_key_string(event, key_string):
     :param tuple event: Event tuple generated by the ShortcutManager
     :param str key_string: Key string parsed to a key value and for condition check
     """
-    return len(event) >= 2 and not isinstance(event[1], Gdk.ModifierType) and event[0] == Gtk.accelerator_parse(key_string)[0]
+    return len(event) >= 2 and not isinstance(event[1], Gdk.ModifierType) and event[0] == parse_accelerator(key_string)[0]
 
 
 def ellipsize_labels_recursively(widget, ellipsize=Pango.EllipsizeMode.END, width_chars=1):
     if isinstance(widget, Gtk.Label):
         widget.set_ellipsize(ellipsize)
         widget.set_width_chars(width_chars)
-    elif isinstance(widget, Gtk.Container):
-        for child_widget in widget.get_children():
+    else:
+        for child_widget in get_children(widget):
             ellipsize_labels_recursively(child_widget, ellipsize, width_chars)

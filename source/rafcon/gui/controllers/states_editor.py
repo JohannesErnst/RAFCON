@@ -35,6 +35,7 @@ from rafcon.gui.models.selection import Selection
 from rafcon.gui.models.state_machine_manager import StateMachineManagerModel
 from rafcon.gui.singleton import gui_config_model
 from rafcon.gui.utils import constants
+from rafcon.gui.utils.gtk_utils import append_to_box, insert_page, remove_page
 from rafcon.gui.utils.notification_overview import NotificationOverview
 from rafcon.gui.views.state_editor.state_editor import StateEditorView
 from rafcon.gui.helpers import text_formatting
@@ -53,16 +54,15 @@ def create_button(toggle, font_size, icon_code, release_callback=None, *addition
     else:
         button = Gtk.Button()
 
-    button.set_relief(Gtk.ReliefStyle.NONE)
-    Gtk.Widget.set_focus_on_click(button, True)
+    button.set_has_frame(False)
     button.set_size_request(width=constants.GRID_SIZE*3, height=-1)
 
     label = Gtk.Label()
     set_label_markup(label, icon_code, is_icon=True, size=font_size)
-    button.add(label)
+    button.set_child(label)
 
     if release_callback:
-        button.connect('released', release_callback, *additional_parameters)
+        button.connect('clicked', release_callback, *additional_parameters)
 
     return button
 
@@ -92,22 +92,18 @@ def create_tab_header(title, close_callback, sticky_callback, *additional_parame
     label.set_max_width_chars(STATE_NAME_MAX_CHARS)
     close_button = create_tab_close_button(close_callback, *additional_parameters)
 
-    hbox = Gtk.Box.new(Gtk.Orientation.HORIZONTAL, 0)
+    tab = Gtk.Box.new(Gtk.Orientation.HORIZONTAL, 0)
+    tab.set_name("tab_label")  # required for gtkrc
     if global_gui_config.get_config_value('KEEP_ONLY_STICKY_STATES_OPEN', True):
         sticky_button = create_sticky_button(sticky_callback, *additional_parameters)
         sticky_button.set_name('sticky_button')
-        hbox.pack_start(sticky_button, expand=False, fill=False, padding=0)
-    hbox.pack_start(label, expand=True, fill=True, padding=0)
-    hbox.pack_start(close_button, expand=False, fill=False, padding=0)
+        append_to_box(tab, sticky_button)
+    append_to_box(tab, label, expand=True)
+    append_to_box(tab, close_button)
+    connect_mouse_press(tab, handle_middle_click, close_callback, *additional_parameters)
+    tab.tab_label = label
 
-    event_box = Gtk.EventBox()
-    event_box.set_name("tab_label")  # required for gtkrc
-    connect_mouse_press(event_box, handle_middle_click, close_callback, *additional_parameters)
-    event_box.tab_label = label
-    event_box.add(hbox)
-    event_box.show_all()
-
-    return event_box, label, sticky_button
+    return tab, label, sticky_button
 
 
 def set_tab_label_texts(label, state_m, unsaved_changes=False):
@@ -313,7 +309,6 @@ class StatesEditorController(ExtendedController):
                 # observe changed to set the mark dirty flag
                 handler_id = state_editor_view.source_view.get_buffer().connect('changed', self.script_text_changed,
                                                                                 state_m)
-                self.view.get_parent_widget().connect('draw', state_editor_view.source_view.on_draw)
             else:
                 handler_id = None
             source_code_view_is_dirty = False
@@ -326,10 +321,9 @@ class StatesEditorController(ExtendedController):
         state_editor_view.get_parent_widget().sticky_button = sticky_button
 
         page_content = state_editor_view.get_parent_widget()
-        page_id = self.view.notebook.prepend_page(page_content, tab)
+        page_id = insert_page(self.view.notebook, page_content, tab, 0)
         page = self.view.notebook.get_nth_page(page_id)
         self.view.notebook.set_tab_reorderable(page, True)
-        page.show_all()
 
         self.view.notebook.show()
         self.tabs[state_identifier] = {'page': page, 'state_m': state_m,
@@ -418,7 +412,7 @@ class StatesEditorController(ExtendedController):
         if state_identifier in self.tabs:
             page_to_close = self.tabs[state_identifier]['page']
             current_page_id = self.view.notebook.page_num(page_to_close)
-            self.view.notebook.remove_page(current_page_id)
+            remove_page(self.view.notebook, current_page_id)
             if not delete:
                 self.closed_tabs[state_identifier] = self.tabs[state_identifier]
             else:

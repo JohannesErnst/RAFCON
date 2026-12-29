@@ -107,7 +107,7 @@ def start_core():
 
 def start_gui():
     import gi
-    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gtk", "4.0")
     from gi.repository import GObject, GLib, Gdk, Gtk  # noqa: F401, must be loaded before the GUI thread starts
     from tests import utils
     utils.run_gui(gui_config={"HISTORY_ENABLED": True, "AUTO_BACKUP_ENABLED": False}, libraries={},
@@ -213,7 +213,7 @@ def benchmark_open(number_of_states, number_of_values):
 def benchmark_zoom(depth, number_of_children):
     """Time per zoom step and size of the cached images, with a state of each level filling the view"""
     call = start_gui()
-    from gi.repository import Gtk
+    from gi.repository import GLib
     import rafcon.gui.singleton as gui_singleton
     root_state, path = create_nested(depth, number_of_children)
     state_machine = add_state_machine(call, root_state)
@@ -227,8 +227,8 @@ def benchmark_zoom(depth, number_of_children):
     def update():
         if hasattr(view, "_canvas"):  # gaphas 2 does not update by itself after the zoom has changed
             view.request_update((), canvas.get_all_items())
-        while Gtk.events_pending():
-            Gtk.main_iteration()
+        while GLib.MainContext.default().pending():
+            GLib.MainContext.default().iteration(False)
 
     def zoom(factor, x, y):
         matrix = view._matrix  # the public attribute does not exist in gaphas 2
@@ -238,19 +238,19 @@ def benchmark_zoom(depth, number_of_children):
         matrix.translate(offset_x, offset_y)
 
     def show(state_view):
-        size = view.get_allocation()
+        width_of_view, height_of_view = view.get_width(), view.get_height()
         to_view = view.get_matrix_i2v(state_view)
         width, height = to_view.transform_distance(state_view.width, state_view.height)
-        zoom(0.8 * min(size.width / width, size.height / height),
+        zoom(0.8 * min(width_of_view / width, height_of_view / height),
              *to_view.transform_point(state_view.width / 2, state_view.height / 2))
         x, y = view.get_matrix_i2v(state_view).transform_point(state_view.width / 2, state_view.height / 2)
-        view._matrix.translate((size.width / 2 - x) / view._matrix[0], (size.height / 2 - y) / view._matrix[3])
+        view._matrix.translate((width_of_view / 2 - x) / view._matrix[0], (height_of_view / 2 - y) / view._matrix[3])
         update()
 
     def step(factor):
-        size = view.get_allocation()
+        width_of_view, height_of_view = view.get_width(), view.get_height()
         start = time.perf_counter()
-        zoom(factor, size.width / 2, size.height / 2)
+        zoom(factor, width_of_view / 2, height_of_view / 2)
         update()
         return time.perf_counter() - start
 

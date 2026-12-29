@@ -1209,14 +1209,18 @@ def insert_state_into_selected_state(state, as_template=False):
     return True
 
 
-def add_state_by_drag_and_drop(state, data):
+def add_state_by_drag_and_drop(state):
+    """Insert a state that is dragged into the graphical editor
+
+    :return: The id of the state for the receiver of the drag or None if it could not be inserted
+    """
     selected_sm_id = rafcon.gui.singleton.state_machine_manager_model.selected_state_machine_id
     ctrl_path = ['state_machines_editor_ctrl', selected_sm_id]
     state_machine_editor_ctrl = rafcon.gui.singleton.main_window_controller.get_controller_by_path(ctrl_path)
     state_machine_editor_ctrl.perform_drag_and_drop = True
-    if insert_state_into_selected_state(state, False):
-        data.set_text(state.state_id, -1)
+    is_inserted = insert_state_into_selected_state(state, False)
     state_machine_editor_ctrl.perform_drag_and_drop = False
+    return state.state_id if is_inserted else None
 
 
 def add_data_port_to_selected_states(data_port_type, data_type=None, selected_states=None):
@@ -1325,12 +1329,8 @@ def substitute_selected_state_and_use_choice_dialog():
     selection = rafcon.gui.singleton.state_machine_manager_model.get_selected_state_machine_model().selection
     selected_state_m = selection.get_selected_state()
     if len(selection.states) == 1 and not is_selection_inside_of_library_state(selected_elements=[selected_state_m]):
-        # calculate position for dialog window
         root_window = rafcon.gui.singleton.main_window_controller.get_root_window()
-        x, y = root_window.get_position()
-        _width, _height = root_window.get_size()
-        pos = (x + _width/4, y + _height/6)
-        StateSubstituteChooseLibraryDialog(rafcon.gui.singleton.library_manager_model, width=450, height=550, pos=pos,
+        StateSubstituteChooseLibraryDialog(rafcon.gui.singleton.library_manager_model, width=450, height=550,
                                            parent=root_window)
         return True
     else:
@@ -1427,14 +1427,14 @@ def ungroup_selected_state():
 
 def change_background_color(state_model):
     from rafcon.gui.utils.dialog import get_root_window, run_dialog
-    dialog = Gtk.ColorSelectionDialog('Change Background Color', parent=get_root_window())
+    dialog = Gtk.ColorChooserDialog(title='Change Background Color', transient_for=get_root_window())
     default_button_response = -7
     dialog.add_button('Set to Default', default_button_response)
     response = run_dialog(dialog)
     changed = False
     if response == -5:
-        current_color = dialog.get_color_selection().get_current_color()
-        state_model.set_meta_data_editor('background_color', (current_color.red_float, current_color.green_float, current_color.blue_float))
+        current_color = dialog.get_rgba()
+        state_model.set_meta_data_editor('background_color', (current_color.red, current_color.green, current_color.blue))
         changed = True
     elif response == default_button_response:
         state_model.set_meta_data_editor('background_color', False)

@@ -5,6 +5,7 @@ import pytest
 # noinspection PyUnresolvedReferences
 from tests.gui.conftest import gui
 from tests import input_utils
+from tests.user_input.editor import get_origin
 
 import rafcon.core.config
 from rafcon.utils import log
@@ -49,10 +50,8 @@ def get_screen_position_of_south_east_handle(sm_model, sm_notebook_page, graphic
     se_x, se_y = i2v.transform_point(state_view_for_root_state.handles()[SE].pos.x.value,
                                      state_view_for_root_state.handles()[SE].pos.y.value)
 
-    main_w = rafcon.gui.singleton.main_window_controller.view.get_parent_widget()
-    pos_main = main_w.get_position()
-    rel_pos = sm_notebook_page.translate_coordinates(main_w, 0, 0)
-    abs_pos_se = (int(pos_main[0] + rel_pos[0] + se_x), int(pos_main[1] + rel_pos[1] + se_y))
+    x, y = get_origin(state_view_for_root_state.canvas.get_first_view())
+    abs_pos_se = (int(x + se_x), int(y + se_y))
 
     return abs_pos_se
 

@@ -15,8 +15,6 @@ def execute(self, inputs, outputs, gvm):
                                           button_texts=inputs['buttons'],
                                           checkbox_text=inputs['checkbox_text'], flags=Gtk.DialogFlags.MODAL,
                                           parent=get_root_window(), width=600., height=-1)
-        dialog_window.show_all()
-        # dialog_window.set_resizable(True)
         result[1] = dialog_window
         result[0] = dialog_window.run()
         outputs['entered_text'] = dialog_window.get_entry_text()

@@ -19,14 +19,13 @@
 """
 
 from gi.repository import Gtk
-from gi.repository import Gdk
 
 from rafcon.core.states.barrier_concurrency_state import BarrierConcurrencyState
 from rafcon.core.states.execution_state import ExecutionState
 from rafcon.core.states.hierarchy_state import HierarchyState
 from rafcon.core.states.preemptive_concurrency_state import PreemptiveConcurrencyState
 from rafcon.gui.controllers.utils.extended_controller import ExtendedController
-from rafcon.gui.helpers.events import connect_mouse_motion, connect_mouse_release
+from rafcon.gui.helpers.events import connect_drag_source, connect_mouse_motion, connect_mouse_release
 from rafcon.utils import log
 
 logger = log.get_logger(__name__)
@@ -39,44 +38,19 @@ class StateIconController(ExtendedController):
 
         self.shortcut_manager = shortcut_manager
 
-        view.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, None, Gdk.DragAction.COPY)
-        view.drag_source_add_text_targets()
-
     def register_view(self, view):
         super(StateIconController, self).register_view(view)
-        self.view.connect("drag-data-get", self.on_drag_data_get)
-        self.view.connect("drag-begin", self.on_drag_begin)
-        self.view.connect("drag-end", self.on_drag_end)
+        connect_drag_source(self.view, self.on_drag_data_get, self.on_drag_end)
         connect_mouse_release(self.view, self.on_mouse_click)
         connect_mouse_motion(self.view, self.on_mouse_motion)
 
-    def on_drag_data_get(self, widget, context, data, info, time):
-        """dragged state is inserted and its state_id sent to the receiver
-
-        :param widget:
-        :param context:
-        :param data: SelectionData: contains state_id
-        :param info:
-        :param time:
-        """
+    def on_drag_data_get(self):
+        """dragged state is inserted and its state_id sent to the receiver"""
         import rafcon.gui.helpers.state_machine as gui_helper_state_machine
-        state = self._get_state()
-        gui_helper_state_machine.add_state_by_drag_and_drop(state, data)
+        return gui_helper_state_machine.add_state_by_drag_and_drop(self._get_state())
 
-    def on_drag_begin(self, widget, context):
-        """replace drag icon
-
-        :param widget:
-        :param context:
-        """
-        pass
-
-    def on_drag_end(self, widget, context):
-        """if the drag is finished, all icons are unselected
-
-        :param widget:
-        :param context:
-        """
+    def on_drag_end(self):
+        """if the drag is finished, all icons are unselected"""
         self.view.unselect_all()
 
     def on_mouse_click(self, widget, event):

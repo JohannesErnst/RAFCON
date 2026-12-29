@@ -11,8 +11,9 @@
 
 import threading
 
+from gi.repository import Gio
+
 from rafcon.gui.utils import wait_for_gui, constants
-from rafcon.gui.helpers.label import create_menu_item, create_menu_separator
 from rafcon.gui.models.config_model import ConfigModel
 from rafcon.gui.views.logging_console import LoggingConsoleView
 from rafcon.gui.controllers.utils.extended_controller import ExtendedController
@@ -39,7 +40,7 @@ class LoggingConsoleController(ExtendedController):
 
     def register_view(self, view):
         super(LoggingConsoleController, self).register_view(view)
-        view.text_view.connect('populate_popup', self.add_clear_menu_item)
+        self.add_clear_menu_item(view.text_view)
         self.view.set_enables(self._enables)
         self.update_filtered_buffer()
 
@@ -84,11 +85,17 @@ class LoggingConsoleController(ExtendedController):
         self._log_entries = []
         self.print_filtered_buffer()
 
-    def add_clear_menu_item(self, widget, menu):
-        clear_item = create_menu_item("Clear Logging View", constants.BUTTON_DEL, callback=self._clear_buffer)
-        menu.append(create_menu_separator())
-        menu.append(clear_item)
-        menu.show_all()
+    def add_clear_menu_item(self, text_view):
+        """Add an item to the context menu of the text view"""
+        action = Gio.SimpleAction.new("clear", None)
+        action.connect("activate", self._clear_buffer)
+        action_group = Gio.SimpleActionGroup()
+        action_group.add_action(action)
+        text_view.insert_action_group("logging", action_group)
+
+        menu = Gio.Menu()
+        menu.append("Clear Logging View", "logging.clear")
+        text_view.set_extra_menu(menu)
 
     def _get_config_enables(self):
         keys = ['VERBOSE', 'DEBUG', 'INFO', 'WARNING', 'ERROR']

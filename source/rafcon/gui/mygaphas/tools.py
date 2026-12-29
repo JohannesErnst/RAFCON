@@ -164,8 +164,8 @@ class AutoscrollMixin:
         '''checks if border thresholds get hit for autoscrolling.
         -> returns (right, left, bottom, top) boolean for hit borders.
         '''
-        width = self.view.get_allocated_width()
-        height = self.view.get_allocated_height()
+        width = self.view.get_width()
+        height = self.view.get_height()
 
         left_border_hit = x < self._margin
         top_border_hit = y < self._margin
@@ -258,7 +258,7 @@ class AutoscrollMixin:
 
 
 # None of these keys may be pressed for panning
-PAN_MASK = Gdk.ModifierType.SHIFT_MASK | Gdk.ModifierType.MOD1_MASK | Gdk.ModifierType.CONTROL_MASK
+PAN_MASK = Gdk.ModifierType.SHIFT_MASK | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.CONTROL_MASK
 
 
 class PanTool(Tool):
@@ -348,10 +348,10 @@ class ZoomTool(Tool):
         matrix = self.view.matrix
         if not self.MIN_ZOOM <= matrix[0] * factor <= self.MAX_ZOOM:
             return
-        offset_x, offset_y = (matrix[4] - position[0]) / matrix[0], (matrix[5] - position[1]) / matrix[3]
-        matrix.translate(-offset_x, -offset_y)
-        matrix.scale(factor, factor)
-        matrix.translate(offset_x, offset_y)
+        # a single change of the matrix, so that the scroll bars are updated only once
+        matrix.set(xx=matrix[0] * factor, yy=matrix[3] * factor,
+                   x0=position[0] + (matrix[4] - position[0]) * factor,
+                   y0=position[1] + (matrix[5] - position[1]) * factor)
 
 
 class MoveItemTool(Tool, AutoscrollMixin):

@@ -1,6 +1,7 @@
 from gi.repository import Gtk
 from rafcon.design_patterns.mvc.view import View
 from rafcon.gui.utils import constants
+from rafcon.gui.utils.gtk_utils import append_right_aligned, append_to_box, set_margin
 from rafcon.gui.helpers import label
 
 
@@ -24,35 +25,31 @@ class BreakpointsView(View, Gtk.ScrolledWindow):
 
         # Create buttons
         refresh_button = Gtk.Button.new_with_label("Refresh")
-        refresh_button.set_border_width(constants.BUTTON_BORDER_WIDTH)
+        set_margin(refresh_button, constants.BUTTON_BORDER_WIDTH)
 
         remove_button = Gtk.Button.new_with_label("Remove")
-        remove_button.set_border_width(constants.BUTTON_BORDER_WIDTH)
+        set_margin(remove_button, constants.BUTTON_BORDER_WIDTH)
 
         remove_all_button = Gtk.Button.new_with_label("Remove All")
-        remove_all_button.set_border_width(constants.BUTTON_BORDER_WIDTH)
+        set_margin(remove_all_button, constants.BUTTON_BORDER_WIDTH)
 
         toggle_all_button = Gtk.ToggleButton.new_with_label("Disable All")
-        toggle_all_button.set_border_width(constants.BUTTON_BORDER_WIDTH)
+        set_margin(toggle_all_button, constants.BUTTON_BORDER_WIDTH)
 
         # Button box
         button_box = Gtk.Box.new(Gtk.Orientation.HORIZONTAL, 0)
-        button_box.get_style_context().add_class("widget-toolbar")
-        button_box.pack_end(refresh_button, False, True, 0)
-        button_box.pack_end(toggle_all_button, False, True, 0)
-        button_box.pack_end(remove_button, False, True, 0)
-        button_box.pack_end(remove_all_button, False, True, 0)
+        button_box.add_css_class("widget-toolbar")
+        append_right_aligned(button_box, remove_all_button, remove_button, toggle_all_button, refresh_button)
 
         label.ellipsize_labels_recursively(button_box)
 
         # Main vbox
         breakpoints_vbox = Gtk.Box.new(Gtk.Orientation.VERTICAL, 0)
-        breakpoints_vbox.pack_end(button_box, False, True, 0)
-        breakpoints_vbox.pack_end(self, True, True, 0)
+        append_to_box(breakpoints_vbox, self, expand=True)
+        append_to_box(breakpoints_vbox, button_box)
 
-        self.add(breakpoints_tree)
+        self.set_child(breakpoints_tree)
         self.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        self.show_all()
 
         # Store references
         self['breakpoints_vbox'] = breakpoints_vbox

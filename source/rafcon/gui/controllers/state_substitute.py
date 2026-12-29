@@ -25,6 +25,7 @@ from rafcon.gui.controllers.library_tree import LibraryTreeController
 from rafcon.gui.utils.dialog import RAFCONButtonDialog
 from rafcon.gui.singleton import global_gui_config
 
+from rafcon.gui.utils.gtk_utils import append_to_box
 from rafcon.utils import log
 
 logger = log.get_logger(__name__)
@@ -68,7 +69,7 @@ class StateSubstituteChooseLibraryDialogTreeController(LibraryTreeController):
 
 class StateSubstituteChooseLibraryDialog(RAFCONButtonDialog):
 
-    def __init__(self, model, width=500, height=600, pos=None, parent=None):
+    def __init__(self, model, width=500, height=600, parent=None):
         self.model = model
 
         super(StateSubstituteChooseLibraryDialog, self).__init__("Choose a Library to substitute the state with.",
@@ -79,9 +80,7 @@ class StateSubstituteChooseLibraryDialog(RAFCONButtonDialog):
                                                                  flags=Gtk.DialogFlags.MODAL, parent=parent)
 
         self.set_title('Library choose dialog')
-        self.resize(width=width, height=height)
-        if pos is not None:
-            self.move(*pos)
+        self.set_default_size(width, height)
 
         self.set_resizable(True)
 
@@ -89,17 +88,16 @@ class StateSubstituteChooseLibraryDialog(RAFCONButtonDialog):
         self.widget_view = LibraryTreeView()
         self.widget_ctrl = StateSubstituteChooseLibraryDialogTreeController(self.model, self.widget_view,
                                                                             dialog_widget=self)
-        self.scrollable.add(self.widget_view)
+        self.scrollable.set_child(self.widget_view)
 
         self.keep_name_check_box = Gtk.CheckButton()
         self.keep_name_check_box.set_active(self.widget_ctrl.keep_name)
         self.keep_name_check_box.set_label("Keep state name")
         self.keep_name_check_box.connect('toggled', self.on_toggle_keep_name)
 
-        self.get_content_area().pack_end(self.keep_name_check_box, False, False, 0)
-        self.get_content_area().pack_start(self.scrollable, True, True, 0)
+        append_to_box(self.get_content_area(), self.scrollable, expand=True)
+        append_to_box(self.get_content_area(), self.keep_name_check_box)
 
-        self.get_content_area().show_all()
         self.grab_focus()
         self.run()
 
@@ -107,7 +105,6 @@ class StateSubstituteChooseLibraryDialog(RAFCONButtonDialog):
         self.widget_ctrl.keep_name = button.get_active()
 
     def destroy(self):
-        self.widget_view.destroy()
         self.widget_ctrl.destroy()
         super(StateSubstituteChooseLibraryDialog, self).destroy()
 

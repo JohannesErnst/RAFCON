@@ -37,6 +37,7 @@ from rafcon.gui.controllers.state_editor.semantic_data_editor import SemanticDat
 from rafcon.gui.models import ContainerStateModel, AbstractStateModel, LibraryStateModel
 from rafcon.gui.views.state_editor.state_editor import StateEditorView
 from rafcon.gui.config import global_gui_config
+from rafcon.gui.utils.gtk_utils import destroy_widget
 
 from rafcon.utils import log
 from rafcon.utils import plugins
@@ -83,7 +84,7 @@ class StateEditorController(ExtendedController):
                 isinstance(model, LibraryStateModel) and not isinstance(model.state_copy, ContainerStateModel):
             self.add_controller('source_ctrl', SourceEditorController(sv_and_source_script_state_m, view.source_view))
         else:
-            view.source_view.get_parent_widget().destroy()
+            destroy_widget(view.source_view.get_parent_widget())
         self.add_controller('semantic_data_ctrl', SemanticDataEditorController(model, view.semantic_data_view))
 
     def register_view(self, view):

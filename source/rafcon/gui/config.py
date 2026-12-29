@@ -108,7 +108,7 @@ class GuiConfig(ObservableConfig):
         self.colors = defaultdict(lambda: "#FFFFFF")
         try:
             from gi.repository import Gdk
-            self.gtk_colors = defaultdict(lambda: Gdk.RGBA(0, 0, 0).to_color())
+            self.gtk_colors = defaultdict(lambda: Gdk.RGBA(0, 0, 0, 1))
         except ImportError:
             self.gtk_colors = defaultdict(lambda: None)
             return
@@ -121,7 +121,7 @@ class GuiConfig(ObservableConfig):
         if is_custom_design_enabled():
             theme_path = self._get_custom_theme_path()
 
-        css_file_path = os.path.join(theme_path, "gtk-3.0", css_filename)
+        css_file_path = os.path.join(theme_path, "gtk-4.0", css_filename)
         if not os.path.isfile(css_file_path):
             raise ValueError("GTK theme does not exist: {}".format(str(css_file_path)))
 
@@ -138,7 +138,7 @@ class GuiConfig(ObservableConfig):
                 self.colors[color_name] = color_code
                 gtk_color = Gdk.RGBA()
                 if gtk_color.parse(color_code):
-                    self.gtk_colors[color_name] = gtk_color.to_color()
+                    self.gtk_colors[color_name] = gtk_color
                 else:
                     self.logger.warning("Could not parse color with name '%s' and code '%s'", color_name, color_code)
 
@@ -157,7 +157,7 @@ class GuiConfig(ObservableConfig):
             gtk_color = Gdk.RGBA()
             if color_code.startswith("#"):
                 if gtk_color.parse(color_code):
-                    color = gtk_color.to_color()
+                    color = gtk_color
                 else:
                     self.logger.warning("Could not parse color with name '%s' and code '%s'", color_name, color_code)
                     continue

@@ -14,7 +14,7 @@
 from contextlib import contextmanager
 from weakref import ref
 
-from gi.repository import Gdk, GObject, Gtk
+from gi.repository import GObject, Gtk
 from gaphas.geometry import distance_point_point_fast, rectangle_contains
 from gaphas.item import Element, Line
 from gaphas.view import GtkView
@@ -27,7 +27,7 @@ from rafcon.gui.mygaphas.items.state import StateView
 from rafcon.gui.mygaphas.painter import BoundingBoxPainter
 from rafcon.gui.mygaphas.utils.cache.value_cache import ValueCache
 
-DEFAULT_CURSOR = Gdk.CursorType.LEFT_PTR
+DEFAULT_CURSOR = "default"
 
 
 class ExtendedGtkView(GtkView, Observer):
@@ -51,10 +51,9 @@ class ExtendedGtkView(GtkView, Observer):
         self._tool = None
         self._hovered_item = None
         self._is_scrolling = False
+        self._is_updating_scroll_bars = False
         GtkView.__init__(self, *args)
         Observer.__init__(self)
-        # With smooth scrolling, GTK 3 ignores the first step of the mouse wheel after the mouse has entered the widget
-        self.set_events(self.get_events() & ~Gdk.EventMask.SMOOTH_SCROLL_MASK)
         self._scrolling = Scrolling(self._on_scrolled)
         self.bounding_box_painter = BoundingBoxPainter(self)
         self._selection_m = state_machine_m.selection
@@ -62,6 +61,7 @@ class ExtendedGtkView(GtkView, Observer):
         self.observe_model(self._selection_m)
         self.observe_model(state_machine_m.root_state)
         self._graphical_editor = ref(graphical_editor_v)
+        self.connect("resize", self._on_resized)
 
         for connect, method_name in ((events.connect_mouse_press, "on_button_press"),
                                      (events.connect_mouse_release, "on_button_release"),
@@ -104,13 +104,9 @@ class ExtendedGtkView(GtkView, Observer):
     def set_cursor(self, cursor):
         """Set the mouse cursor
 
-        :param cursor: The type of the cursor or its name
+        :param str cursor: The name of the cursor
         """
-        window = self.get_window()
-        if not window:
-            return
-        create_cursor = Gdk.Cursor.new_from_name if isinstance(cursor, str) else Gdk.Cursor.new_for_display
-        window.set_cursor(create_cursor(self.get_display(), cursor))
+        self.set_cursor_from_name(cursor)
 
     # update
 
@@ -163,28 +159,25 @@ class ExtendedGtkView(GtkView, Observer):
 
     def zoom(self, factor):
         self._matrix.scale(factor, factor)
-        self.update_scroll_limits()
 
-    def update_scroll_limits(self):
-        """Adapt the scroll bars to the size of the canvas and of the view
-
-        `update_scrolling` does this later. The view can only be scrolled correctly afterwards.
-        """
-        self._scrolling.update_adjustments(self.get_allocated_width(), self.get_allocated_height(), self.bounding_box)
-
-    def _on_scrolled(self, matrix):
+    def _on_scrolled(self, x, y):
+        """Called with the new position of one of the scroll bars"""
+        if self._is_updating_scroll_bars:
+            return  # the scroll bars follow the view and not the other way round
         self._is_scrolling = True
-        self._matrix *= matrix
+        self._matrix.set(x0=x, y0=y)
         self._is_scrolling = False
 
     def on_matrix_update(self, matrix, old_matrix_values):
         if not self._is_scrolling:
+            self._is_updating_scroll_bars = True
             self.update_scrolling()
+            self._scrolling.update_position(matrix[4], matrix[5])
+            self._is_updating_scroll_bars = False
         self.update_back_buffer()
 
     def do_unrealize(self):
         # gaphas would not update the items any more, but they are also needed without a visible editor
-        self._back_buffer = None
         Gtk.DrawingArea.do_unrealize(self)
 
     # items at a position
@@ -423,11 +416,9 @@ class ExtendedGtkView(GtkView, Observer):
             self.queue_draw_item(item)
             self.emit('hover-changed', item)
 
-    def do_configure_event(self, event):
-        GtkView.do_configure_event(self, event)
-
+    def _on_resized(self, widget, width, height):
         # Keep position of state machine fixed within the window, also when size of left sidebar changes
-        window = self.get_toplevel()
+        window = self.get_root()
         if window:
             new_widget_pos = self.translate_coordinates(window, 0, 0)
             if self._widget_pos:

@@ -17,6 +17,29 @@ def wait_until(condition, timeout=5.):
         time.sleep(0.02)
 
 
+def get_origin(widget):
+    """Get the position of the upper left corner of a widget on the screen
+
+    This assumes that the main window is in the corner of the screen, as GTK 4 does not tell its position.
+    """
+    from gi.repository import Gdk
+    x, y = 0, 0
+    while widget:
+        native = widget.get_native()
+        x_in_native, y_in_native = widget.translate_coordinates(native, 0, 0)
+        surface = native.get_surface()
+        offset_x, offset_y = native.get_surface_transform()
+        x, y = x + x_in_native + offset_x, y + y_in_native + offset_y
+        if not isinstance(surface, Gdk.Popup):
+            break
+        # the position of a menu is relative to the surface of the widget it belongs to
+        x, y = x + surface.get_position_x(), y + surface.get_position_y()
+        widget = native.get_parent().get_native()
+        offset_x, offset_y = widget.get_surface_transform()
+        x, y = x - offset_x, y - offset_y
+    return x, y
+
+
 class Editor:
     """The graphical editor of one state machine. Positions are in pixels of the screen"""
 
@@ -34,7 +57,7 @@ class Editor:
         self.controller = editors.get_controller(machine_id)
         self.view = self.controller.view.editor
         self.canvas = self.controller.canvas
-        self._place_window()
+        self._check_window()
         self.update()
         assert wait_until(self._show_root_state), "the root state is not in the middle of the editor"
 
@@ -43,18 +66,16 @@ class Editor:
         time.sleep(0.05)
         self.gui(self.canvas.update_now)
 
-    def _place_window(self):
-        """Move the main window to the corner of the screen and check that the whole editor is on the screen
+    def _check_window(self):
+        """Check that the whole editor is on the screen
 
-        RAFCON opens its window at the mouse pointer, so its position depends on the test before.
+        GTK 4 cannot move windows. Without a window manager, the main window is in the corner of the screen.
         """
-        window = self.gui(self.view.get_toplevel)
-        self.gui(window.move, 0, 0)
-
         def is_on_screen():
-            _, x, y = self.view.get_window().get_origin()
-            area, screen = self.view.get_allocation(), window.get_screen()
-            return x + area.width <= screen.get_width() and y + area.height <= screen.get_height()
+            x, y = get_origin(self.view)
+            screen = self.view.get_display().get_monitors()[0].get_geometry()
+            return self.view.get_width() > 0 and x + self.view.get_width() <= screen.width \
+                and y + self.view.get_height() <= screen.height
         assert wait_until(lambda: self.gui(is_on_screen)), "the screen is too small, use at least 1920x1080"
 
     def _show_root_state(self):
@@ -67,10 +88,10 @@ class Editor:
 
         def get_area():
             """Get the center and the height of the root state and of the editor"""
-            area = self.view.get_allocation()
+            width, height = self.view.get_width(), self.view.get_height()
             to_view = self.view.get_matrix_i2v(item)
             return (*to_view.transform_point(item.width / 2, item.height / 2),
-                    to_view.transform_distance(item.width, item.height)[1]), (area.width / 2, area.height / 2, area.height)
+                    to_view.transform_distance(item.width, item.height)[1]), (width / 2, height / 2, height)
 
         def show():
             state, editor = get_area()
@@ -104,7 +125,7 @@ class Editor:
     def to_screen(self, item, x, y):
         def calculate():
             view_x, view_y = self.view.get_matrix_i2v(item).transform_point(float(x), float(y))
-            _, origin_x, origin_y = self.view.get_window().get_origin()
+            origin_x, origin_y = get_origin(self.view)
             return origin_x + view_x, origin_y + view_y
         return self.gui(calculate)
 
@@ -152,27 +173,26 @@ class Editor:
     def get_open_menu(self):
         """Get the labels and widgets of the visible context menu"""
         from gi.repository import Gtk
+        from rafcon.gui.helpers.menu import Menu, MenuItem
 
-        def get_label(widget):
-            if isinstance(widget, Gtk.Label):  # icons are labels as well, with a special font
-                return widget.get_text() if any(map(str.isalpha, widget.get_text())) else None
-            children = widget.get_children() if isinstance(widget, Gtk.Container) else []
-            return next(filter(None, map(get_label, children)), None)
+        def get_descendants(widget):
+            child = widget.get_first_child()
+            while child:
+                yield child
+                yield from get_descendants(child)
+                child = child.get_next_sibling()
 
         def find():
             for window in Gtk.Window.list_toplevels():
-                menu = window.get_child()
-                if isinstance(menu, Gtk.Menu) and menu.get_mapped():
-                    return {get_label(item): item for item in menu.get_children()}
+                for menu in get_descendants(window):
+                    if isinstance(menu, Menu) and menu.get_mapped():
+                        return {item.get_label(): item for item in menu if isinstance(item, MenuItem)}
         return self.gui(find)
 
     def get_widget_center(self, widget):
         def calculate():
-            _, x, y = widget.get_window().get_origin()
-            area = widget.get_allocation()
-            if widget.get_has_window():  # otherwise the position is relative to the window of the parent
-                area.x = area.y = 0
-            return x + area.x + area.width / 2, y + area.y + area.height / 2
+            x, y = get_origin(widget)
+            return x + widget.get_width() / 2, y + widget.get_height() / 2
         return self.gui(calculate)
 
     # other widgets
@@ -182,16 +202,21 @@ class Editor:
         from gi.repository import Gtk
 
         def show():
-            child, parent = tree_view, tree_view.get_parent()
+            children, parent = [tree_view], tree_view.get_parent()
             while parent:
                 if isinstance(parent, Gtk.Notebook):
-                    parent.set_current_page(parent.page_num(child))
-                child, parent = parent, parent.get_parent()
+                    # the pages are no direct children of the notebook
+                    parent.set_current_page(next(parent.page_num(child) for child in children
+                                                 if parent.page_num(child) >= 0))
+                    children = []
+                children.append(parent)
+                parent = parent.get_parent()
 
         def calculate():
-            _, x, y = tree_view.get_bin_window().get_origin()
+            x, y = get_origin(tree_view)
             area = tree_view.get_cell_area(Gtk.TreePath.new_from_indices([row]), None)
-            return x + 40, y + area.y + area.height / 2
+            _, area_y = tree_view.convert_bin_window_to_widget_coords(area.x, area.y)
+            return x + 40, y + area_y + area.height / 2
         self.gui(show)
         self.update()
         return self.gui(calculate)

@@ -15,6 +15,7 @@ from rafcon.design_patterns.mvc.view import View
 import rafcon.gui.helpers.label as gui_helper_label
 
 from rafcon.gui.utils import constants
+from rafcon.gui.utils.gtk_utils import set_margin, set_cell_padding
 
 
 class SemanticDataEditorView(View):
@@ -32,9 +33,9 @@ class SemanticDataEditorView(View):
     def __init__(self):
         super().__init__(builder_filename=glade.get_glade_path('semantic_data_editor.glade'), parent='semantic_data_vbox')
         self.scrollbar_widget = self['semantic_data_scroller']
-        self['delete_entry'].set_border_width(constants.BUTTON_BORDER_WIDTH)
-        self['new_dict_entry'].set_border_width(constants.BUTTON_BORDER_WIDTH)
-        self['new_entry'].set_border_width(constants.BUTTON_BORDER_WIDTH)
+        set_margin(self['delete_entry'], constants.BUTTON_BORDER_WIDTH)
+        set_margin(self['new_dict_entry'], constants.BUTTON_BORDER_WIDTH)
+        set_margin(self['new_entry'], constants.BUTTON_BORDER_WIDTH)
         tree_view = self["semantic_data_tree_view"]
 
         # prepare tree view columns
@@ -51,5 +52,6 @@ class SemanticDataEditorView(View):
         is_dict_renderer = Gtk.CellRendererText()
         col = Gtk.TreeViewColumn('Is Dict', is_dict_renderer, text=self.IS_DICT_STORAGE_ID)
         tree_view.append_column(col)
+        set_cell_padding(tree_view)
 
         gui_helper_label.ellipsize_labels_recursively(self['semantic_data_toolbar'])

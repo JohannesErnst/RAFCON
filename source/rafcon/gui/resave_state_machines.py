@@ -29,7 +29,6 @@ from rafcon.gui.utils import run_main_loop, wait_for_gui
 from rafcon.gui.config import global_gui_config
 from rafcon.gui.runtime_config import global_runtime_config
 import rafcon.gui.helpers.state_machine as gui_helper_state_machine
-from rafcon.gui.utils.gtk_utils import is_point_on_screen
 from rafcon.core.start import setup_environment
 
 
@@ -114,13 +113,8 @@ def convert(config_path, source_path, target_path=None, gui_config_path=None):
     if not os.getenv("RAFCON_START_MINIMIZED", False):
         main_window = main_window_view.get_parent_widget()
         size = global_runtime_config.get_config_value("WINDOW_SIZE", None)
-        position = global_runtime_config.get_config_value("WINDOW_POS", None)
         if size:
-            main_window.resize(size[0], size[1])
-        if position:
-            position = (max(0, position[0]), max(0, position[1]))
-            if is_point_on_screen(*position):
-                main_window.move(*position)
+            main_window.set_default_size(size[0], size[1])
 
     wait_for_gui()
     thread = threading.Thread(target=trigger_gui_signals, args=[sm_manager_model,

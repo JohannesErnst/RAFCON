@@ -30,6 +30,7 @@ from rafcon.gui.config import global_gui_config
 from rafcon.gui.controllers.utils.extended_controller import ExtendedController
 import rafcon.gui.helpers.state_machine as gui_helper_state_machine
 from rafcon.gui.helpers.events import connect_mouse_press, RIGHT_BUTTON
+from rafcon.gui.utils.gtk_utils import get_position_in, get_path_at_pos
 from rafcon.gui.helpers.label import append_sub_menu_to_parent_menu, create_check_menu_item, create_menu, \
     create_menu_item, create_menu_separator, popup_menu
 from rafcon.gui.models import AbstractStateModel, ContainerStateModel, LibraryStateModel, ScopedVariableModel, \
@@ -434,7 +435,6 @@ class StateMachineRightClickMenu(object):
                 menu = self.generate_right_click_menu_library()
             else:
                 menu = self.generate_right_click_menu_state()
-            menu.show_all()
             return self.activate_menu(event, menu)
 
     def activate_menu(self, event, menu):
@@ -459,7 +459,7 @@ class StateMachineTreeRightClickMenuController(StateMachineRightClickMenuControl
         connect_mouse_press(view, self.mouse_click)
 
     def activate_menu(self, event, menu):
-        pthinfo = self.view.get_path_at_pos(int(event.x), int(event.y))
+        pthinfo = get_path_at_pos(self.view, event.x, event.y)
 
         if pthinfo is not None:
             path, col, cellx, celly = pthinfo
@@ -478,11 +478,8 @@ class StateRightClickMenuGaphas(StateMachineRightClickMenu):
     def activate_menu(self, event, menu):
         selection = gui_singletons.state_machine_manager_model.get_selected_state_machine_model().selection
         if len(selection.states) > 0 or len(selection.scoped_variables) > 0:
-            from rafcon.gui.helpers.coordinates import screen2main_window
             popup_menu(menu, event)
-            # The pointer in screen coordinates.
-            pointer = menu.get_root_window().get_pointer()
-            self.menu_position = screen2main_window((pointer.x, pointer.y))
+            self.menu_position = get_position_in(event.widget, event.x, event.y, event.widget.get_root())
             return True
         else:
             return False

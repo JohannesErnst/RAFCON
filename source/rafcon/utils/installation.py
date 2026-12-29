@@ -120,7 +120,7 @@ def install_locally_required_files():
     if not source_share_folder:
         logger.warning("Cannot find repository required for installation of icons and gtksourceview styles")
 
-    for folder in ["gtksourceview-3.0", "icons"]:
+    for folder in ["gtksourceview-5", "icons"]:
         try:
             logger.info("Copying '%s' files...", folder)
             copy_newer_files(join(source_share_folder, folder), join(resources.xdg_user_data_folder, folder))
@@ -130,7 +130,7 @@ def install_locally_required_files():
     try:
         logger.info("Copying custom design files '%s' files...", folder)
         copy_newer_files(global_design_config.get_config_value("SOURCE_VIEW_FOLDER"),
-                  join(resources.xdg_user_data_folder, "gtksourceview-3.0"))
+                  join(resources.xdg_user_data_folder, "gtksourceview-5"))
         copy_newer_files(global_design_config.get_config_value("ICONS_FOLDER"),
                   join(resources.xdg_user_data_folder, "icons"))
     except IOError as e:

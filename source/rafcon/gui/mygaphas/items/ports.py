@@ -239,9 +239,9 @@ class PortView(object):
         center = (position.x.value, position.y.value)
         view_center = matrix_i2v.transform_point(*center)
         if view_center[0] + view_length / 2. < 0 or \
-                view_center[0] - view_length / 2. > view.get_allocation().width or \
+                view_center[0] - view_length / 2. > view.get_width() or \
                 view_center[1] + view_length / 2. < 0 or \
-                view_center[1] - view_length / 2. > view.get_allocation().height:
+                view_center[1] - view_length / 2. > view.get_height():
             if not context.draw_all:
                 return
 
@@ -390,7 +390,7 @@ class PortView(object):
         if self.connected:
             c.set_source_rgba(*gap_draw_helper.get_col_rgba(color, transparency))
         else:
-            c.set_source_rgb(*gui_config.gtk_colors['PORT_UNCONNECTED'].to_floats())
+            c.set_source_rgba(*gap_draw_helper.get_col_rgba(gui_config.gtk_colors['PORT_UNCONNECTED']))
         c.fill_preserve()
         c.set_source_rgba(*gap_draw_helper.get_col_rgba(color, transparency))
         c.stroke()
@@ -422,7 +422,7 @@ class PortView(object):
         if self.connected_incoming:
             c.set_source_rgba(*gap_draw_helper.get_col_rgba(color, transparency))
         else:
-            c.set_source_rgb(*gui_config.gtk_colors['PORT_UNCONNECTED'].to_floats())
+            c.set_source_rgba(*gap_draw_helper.get_col_rgba(gui_config.gtk_colors['PORT_UNCONNECTED']))
         c.fill_preserve()
         c.set_source_rgba(*gap_draw_helper.get_col_rgba(color, transparency))
         c.stroke()
@@ -437,7 +437,7 @@ class PortView(object):
         if self.connected_outgoing:
             c.set_source_rgba(*gap_draw_helper.get_col_rgba(color, transparency))
         else:
-            c.set_source_rgb(*gui_config.gtk_colors['PORT_UNCONNECTED'].to_floats())
+            c.set_source_rgba(*gap_draw_helper.get_col_rgba(gui_config.gtk_colors['PORT_UNCONNECTED']))
         c.fill_preserve()
         c.set_source_rgba(*gap_draw_helper.get_col_rgba(color, transparency))
         c.stroke()

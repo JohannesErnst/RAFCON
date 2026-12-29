@@ -1,6 +1,23 @@
 from gi.repository import Gtk
 
 
+class _SignalHandlers:
+    """Handlers of the signals in a UI file, which are looked up when the signal is emitted
+
+    `Gtk.Builder` needs the handlers when it loads the file, but `View.connect_signals` is called later.
+    """
+
+    def __init__(self):
+        self.callbacks = {}
+
+    def __getattr__(self, name):
+        def call_handlers(*args):
+            callbacks = self.callbacks.get(name, ())
+            for callback in callbacks if isinstance(callbacks, (list, tuple)) else (callbacks,):
+                callback(*args)
+        return call_handlers
+
+
 class View:
     """
     The View class of the MVC pattern. It holds the widgets and allows the users to connect the signals of the widgets to
@@ -13,11 +30,15 @@ class View:
         self._builder = builder_filename
         self._parent = parent
         if builder_filename is not None:
-            self._builder = Gtk.Builder()
+            self._signal_handlers = _SignalHandlers()
+            self._builder = Gtk.Builder(self._signal_handlers)
             self._builder.add_from_file(builder_filename)
             for widget in self._builder.get_objects():
                 if isinstance(widget, Gtk.Buildable):
-                    self._widgets[Gtk.Buildable.get_name(widget)] = widget
+                    name = widget.get_buildable_id()
+                    self._widgets[name] = widget
+                    if name and isinstance(widget, Gtk.Widget) and widget.get_name() == widget.__gtype__.name:
+                        widget.set_name(name)  # used by the theme
 
     def __getitem__(self, key):
         if key in self._widgets:
@@ -44,14 +65,14 @@ class View:
         Shows the parent widget
         """
 
-        self.get_parent_widget().show_all()
+        self.get_parent_widget().set_visible(True)
 
     def hide(self):
         """
         Hides the parent widget
         """
 
-        self.get_parent_widget().hide()
+        self.get_parent_widget().set_visible(False)
 
     def connect_signals(self, callbacks):
         """
@@ -59,4 +80,4 @@ class View:
         """
 
         if self._builder is not None:
-            self._builder.connect_signals(callbacks)
+            self._signal_handlers.callbacks = callbacks

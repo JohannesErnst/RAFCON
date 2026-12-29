@@ -19,6 +19,7 @@ import rafcon.utils.execution_log as log_helper
 from rafcon.gui.controllers.utils.extended_controller import ExtendedController
 from rafcon.gui.helpers.events import connect_mouse_press, LEFT_BUTTON
 
+from rafcon.gui.utils.gtk_utils import get_path_at_pos
 from rafcon.utils import log
 
 logger = log.get_logger(__name__)
@@ -130,7 +131,7 @@ class ExecutionLogTreeController(ExtendedController):
     def _handle_double_click(self, event):
         """ Double click with left mouse button focuses the state and toggles the collapse status"""
         if event.button == LEFT_BUTTON:  # Left mouse button
-            path_info = self.view.tree_view.get_path_at_pos(int(event.x), int(event.y))
+            path_info = get_path_at_pos(self.view.tree_view, event.x, event.y)
             if path_info:  # Valid entry was clicked on
                 path = path_info[0]
                 item_iter = self.tree_store.get_iter(path)

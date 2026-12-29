@@ -64,8 +64,8 @@ def test_gui_open_folder(monkeypatch):
     from rafcon.utils.i18n import setup_l10n
     setup_l10n()
     import gi
-    gi.require_version('Gtk', '3.0')
-    from gi.repository import Gtk
+    gi.require_version('Gtk', '4.0')
+    from gi.repository import Gio, Gtk
 
     class PatchedFileChooserDialog(Gtk.FileChooserDialog):
         """Subclass for FileChooserDialog
@@ -81,8 +81,8 @@ def test_gui_open_folder(monkeypatch):
     monkeypatch.setattr(Gtk, "FileChooserDialog", PatchedFileChooserDialog)
     # responds with Gtk.ResponseType.OK
     responses[PatchedFileChooserDialog] = Gtk.ResponseType.OK
-    # replaces get_filename by an expression that returns "/tmp"
-    monkeypatch.setattr(Gtk.FileChooserDialog, 'get_filename', lambda _: "/tmp")
+    # replaces get_file by an expression that returns "/tmp"
+    monkeypatch.setattr(Gtk.FileChooserDialog, 'get_file', lambda _: Gio.File.new_for_path("/tmp"))
 
     # Return user input
     assert gui_interface.open_folder("query") == "/tmp"
@@ -108,8 +108,8 @@ def test_gui_create_folder(monkeypatch):
     from rafcon.utils.i18n import setup_l10n
     setup_l10n()
     import gi
-    gi.require_version('Gtk', '3.0')
-    from gi.repository import Gtk
+    gi.require_version('Gtk', '4.0')
+    from gi.repository import Gio, Gtk
 
     class PatchedFileChooserDialog(Gtk.FileChooserDialog):
         """Subclass for FileChooserDialog
@@ -125,8 +125,8 @@ def test_gui_create_folder(monkeypatch):
     monkeypatch.setattr(Gtk, "FileChooserDialog", PatchedFileChooserDialog)
     # responds with Gtk.ResponseType.OK
     responses[PatchedFileChooserDialog] = Gtk.ResponseType.OK
-    # replaces get_filename by an expression that returns "/tmp"
-    monkeypatch.setattr(Gtk.FileChooserDialog, 'get_filename', lambda _: RAFCON_TEMP_PATH_TEST_BASE)
+    # replaces get_file by an expression that returns "/tmp"
+    monkeypatch.setattr(Gtk.FileChooserDialog, 'get_file', lambda _: Gio.File.new_for_path(RAFCON_TEMP_PATH_TEST_BASE))
 
     class PatchedConfirmDialog(Gtk.Dialog):
         """Subclass for Dialog (when asking to replace existing files in folder)
@@ -143,8 +143,9 @@ def test_gui_create_folder(monkeypatch):
     # Return user input
     assert gui_interface.create_folder("query") == RAFCON_TEMP_PATH_TEST_BASE
     # Return user input despite default path given
-    assert gui_interface.create_folder("query", "/home") == RAFCON_TEMP_PATH_TEST_BASE
-    assert gui_interface.create_folder("query", "new", "/home") == RAFCON_TEMP_PATH_TEST_BASE
+    assert gui_interface.create_folder("query", default_path="/home") == RAFCON_TEMP_PATH_TEST_BASE
+    assert gui_interface.create_folder("query", "new", "/home") == os.path.join(RAFCON_TEMP_PATH_TEST_BASE, "new")
+    assert os.path.isdir(os.path.join(RAFCON_TEMP_PATH_TEST_BASE, "new"))
 
     # responds with Gtk.ResponseType.CANCEL
     responses[PatchedFileChooserDialog] = Gtk.ResponseType.CANCEL

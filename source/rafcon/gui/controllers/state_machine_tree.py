@@ -35,6 +35,7 @@ from rafcon.gui.helpers.label import react_to_event
 from rafcon.gui.models import ContainerStateModel, LibraryStateModel, AbstractStateModel
 from rafcon.gui.models.state_machine_manager import StateMachineManagerModel
 from rafcon.gui.utils.notification_overview import NotificationOverview
+from rafcon.gui.utils.gtk_utils import get_path_at_pos
 from rafcon.utils import log
 
 logger = log.get_logger(__name__)
@@ -491,7 +492,7 @@ class StateMachineTreeController(TreeViewController):
     def _handle_double_click(self, event):
         """ Double click with left mouse button focuses the state and toggles the collapse status"""
         if event.button == LEFT_BUTTON:  # Left mouse button
-            path_info = self.tree_view.get_path_at_pos(int(event.x), int(event.y))
+            path_info = get_path_at_pos(self.tree_view, event.x, event.y)
             if path_info:  # Valid entry was clicked on
                 path = path_info[0]
                 iter = self.tree_store.get_iter(path)

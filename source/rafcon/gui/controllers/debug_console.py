@@ -39,12 +39,6 @@ class DebugConsoleController(ExtendedController):
                                                               view.logging_console_view)
         self.add_controller('logging_console_controller', logging_console_controller)
 
-        view['debug_console_button_hbox'].reorder_child(view['button_show_error'], 0)
-        view['debug_console_button_hbox'].reorder_child(view['button_show_warning'], 1)
-        view['debug_console_button_hbox'].reorder_child(view['button_show_info'], 2)
-        view['debug_console_button_hbox'].reorder_child(view['button_show_debug'], 3)
-        view['debug_console_button_hbox'].reorder_child(view['button_show_verbose'], 4)
-
     def register_view(self, view):
         super(DebugConsoleController, self).register_view(view)
 

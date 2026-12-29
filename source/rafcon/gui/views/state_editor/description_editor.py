@@ -9,7 +9,7 @@
 # Rico Belder <rico.belder@dlr.de>
 # Sebastian Brunner <sebastian.brunner@dlr.de>
 
-from gi.repository import GtkSource
+from gi.repository import Gtk, GtkSource
 from rafcon.gui.views.utils.editor import EditorView
 
 
@@ -21,7 +21,7 @@ class DescriptionEditorView(EditorView):
 
         try:
             if isinstance(self.textview, GtkSource.View):
-                self.textview.set_wrap_mode(True)
+                self.textview.set_wrap_mode(Gtk.WrapMode.CHAR)
                 self.textview.set_tab_width(4)
                 self.textview.set_insert_spaces_instead_of_tabs(True)
                 self.textview.set_show_line_numbers(False)

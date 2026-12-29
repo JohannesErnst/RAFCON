@@ -6,7 +6,7 @@ import pytest
 # noinspection PyUnresolvedReferences
 from tests.gui.conftest import gui  # noqa: F401
 from tests import input_utils, utils
-from tests.user_input.editor import wait_until
+from tests.user_input.editor import get_origin, wait_until
 # noinspection PyUnresolvedReferences
 from tests.user_input.test_editor_mouse import editor, pressed  # noqa: F401
 
@@ -94,7 +94,7 @@ def test_add_state_with_icon(editor):  # noqa: F811
     number_of_states = len(editor.root.states)
 
     def get_first_icon():
-        _, x, y = icons.get_window().get_origin()
+        x, y = get_origin(icons)
         _, area = icons.get_cell_rect(icons.get_model().get_path(icons.get_model().get_iter_first()), None)
         return x + area.x + area.width / 2, y + area.y + area.height / 2
     editor.click(editor.gui(get_first_icon))

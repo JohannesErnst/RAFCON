@@ -22,7 +22,7 @@
     background-color: $base_color;
     border-top: 1px solid $borders_color_light;
 
-    toolbar, iconview {
+    .toolbar, iconview {
         background-color: $base_color;
     }
 }
@@ -56,6 +56,10 @@ label.execution-running {
 // Align add-state buttons vertically in the middle
 #state_icons_box {
 	margin:5px 5px 0 0;
+}
+
+#toolbar button {
+    padding: 8px 12px;
 }
 
 // Add margin to the toolbar to have a spacer below it following the style of the paned spaces

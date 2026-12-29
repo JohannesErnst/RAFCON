@@ -6,7 +6,7 @@ import pytest
 # noinspection PyUnresolvedReferences
 from tests.gui.conftest import gui  # noqa: F401
 from tests import input_utils
-from tests.user_input.editor import wait_until
+from tests.user_input.editor import get_origin, wait_until
 
 pytestmark = [
     pytest.mark.user_input,
@@ -17,9 +17,9 @@ pytestmark = [
 def get_keys(shortcut):
     """Get the names of the modifiers and the key of a shortcut such as `<Control><Shift>A`"""
     from gi.repository import Gdk, Gtk
-    key, modifiers = Gtk.accelerator_parse(shortcut)
+    _, key, modifiers = Gtk.accelerator_parse(shortcut)
     names = {Gdk.ModifierType.CONTROL_MASK: "Control_L", Gdk.ModifierType.SHIFT_MASK: "Shift_L",
-             Gdk.ModifierType.MOD1_MASK: "Alt_L"}
+             Gdk.ModifierType.ALT_MASK: "Alt_L"}
     assert key, "{} is not a valid shortcut".format(shortcut)
     return [name for mask, name in names.items() if modifiers & mask], Gdk.keyval_name(key)
 
@@ -32,7 +32,7 @@ def test_all_shortcuts(gui, monkeypatch):  # noqa: F811
     triggered = []
     monkeypatch.setattr(shortcut_manager, "trigger_action", lambda action, *args, **kwargs: triggered.append(action) or True)
 
-    x, y = gui(lambda: main_window.get_window().get_origin()[1:])
+    x, y = gui(lambda: get_origin(main_window))
     input_utils.move(x + 700, y + 20)  # without a window manager, the window below the mouse receives the keys
     time.sleep(0.2)
 

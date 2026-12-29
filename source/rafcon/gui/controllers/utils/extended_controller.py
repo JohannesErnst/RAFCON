@@ -21,6 +21,7 @@
 from rafcon.design_patterns.mvc.controller import Controller
 
 from rafcon.gui.shortcut_manager import ShortcutManager
+from rafcon.gui.utils.gtk_utils import destroy_widget
 from rafcon.utils import log
 
 logger = log.get_logger(__name__)
@@ -201,7 +202,7 @@ class ExtendedController(Controller):
         if self.parent:
             self.__parent = None
         if self._view_initialized:
-            self.view.get_parent_widget().destroy()
+            destroy_widget(self.view.get_parent_widget())
             self.view = None
             self.observable_to_methods.clear()
         else:

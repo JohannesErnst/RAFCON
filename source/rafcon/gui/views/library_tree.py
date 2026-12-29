@@ -14,6 +14,7 @@ from gi.repository import Gtk
 from gi.repository import GObject
 
 from rafcon.design_patterns.mvc.view import View
+from rafcon.gui.utils.gtk_utils import set_cell_padding
 
 
 class LibraryTreeView(View, Gtk.TreeView):
@@ -29,5 +30,6 @@ class LibraryTreeView(View, Gtk.TreeView):
         cell_renderer_name = Gtk.CellRendererText()
         tvcolumn_name.pack_start(cell_renderer_name, True)
         tvcolumn_name.add_attribute(cell_renderer_name, 'text', 0)
+        set_cell_padding(self)
 
         self['library_tree_view'] = self

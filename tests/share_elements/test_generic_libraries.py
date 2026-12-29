@@ -26,7 +26,7 @@ def get_open_dialog():
         if isinstance(window, Gtk.Dialog) and window.get_mapped():
             focused_widget = window.get_focus()
             button_focused = isinstance(focused_widget, Gtk.Button) and not isinstance(focused_widget, Gtk.ToggleButton)
-            _, x, y = window.get_window().get_origin()
+            x, y = 0, 0  # without a window manager, all windows are in the corner of the screen
             return window, (x + 5, y + 5), button_focused
     return None, None, False
 

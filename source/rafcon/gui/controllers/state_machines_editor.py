@@ -35,6 +35,7 @@ from rafcon.gui.helpers.events import connect_mouse_press, MIDDLE_BUTTON, MouseE
 from rafcon.gui.models.state_machine import StateMachineModel, StateMachine
 from rafcon.gui.models.state_machine_manager import StateMachineManagerModel
 from rafcon.gui.utils import constants
+from rafcon.gui.utils.gtk_utils import append_to_box, insert_page, remove_page
 from rafcon.gui.utils.dialog import RAFCONButtonDialog
 from rafcon.gui.views.graphical_editor_gaphas import GraphicalEditorView as GraphicalEditorGaphasView
 from rafcon.gui.views.state_machines_editor import StateMachinesEditorView
@@ -54,11 +55,10 @@ def create_tab_close_button(callback, *additional_parameters):
     set_label_markup(close_label, constants.BUTTON_CLOSE, is_icon=True, size=constants.FONT_SIZE_SMALL)
     close_button = Gtk.Button()
     close_button.set_size_request(width=constants.GRID_SIZE*3, height=-1)
-    close_button.set_relief(Gtk.ReliefStyle.NONE)
-    Gtk.Widget.set_focus_on_click(close_button, True)
-    close_button.add(close_label)
+    close_button.set_has_frame(False)
+    close_button.set_child(close_label)
 
-    close_button.connect('released', callback, *additional_parameters)
+    close_button.connect('clicked', callback, *additional_parameters)
 
     return close_button
 
@@ -74,18 +74,14 @@ def create_tab_header(title, close_callback, right_click_callback, *additional_p
     label = Gtk.Label(label=title)
     close_button = create_tab_close_button(close_callback, *additional_parameters)
 
-    hbox = Gtk.Box.new(Gtk.Orientation.HORIZONTAL, 0)
-    hbox.pack_start(label, expand=True, fill=True, padding=constants.GRID_SIZE)
-    hbox.pack_start(close_button, expand=False, fill=False, padding=0)
+    tab = Gtk.Box.new(Gtk.Orientation.HORIZONTAL, 0)
+    tab.set_name("tab_label")  # required for gtkrc
+    append_to_box(tab, label, expand=True, padding=constants.GRID_SIZE)
+    append_to_box(tab, close_button)
+    connect_mouse_press(tab, handle_click, *additional_parameters)
+    tab.tab_label = label
 
-    event_box = Gtk.EventBox()
-    event_box.set_name("tab_label")  # required for gtkrc
-    connect_mouse_press(event_box, handle_click, *additional_parameters)
-    event_box.tab_label = label
-    event_box.add(hbox)
-    event_box.show_all()
-
-    return event_box, label
+    return tab, label
 
 
 def set_tab_label_texts(label, state_machine_m, unsaved_changes=False):
@@ -116,6 +112,7 @@ class StateMachinesEditorController(ExtendedController):
         ExtendedController.__init__(self, state_machine_manager_model, view)
 
         self.tabs = {}
+        self._focus_was_in_page = False
         self.last_focused_state_machine_ids = collections.deque(maxlen=10)
 
         self.state_machine_execution_model = gui_singletons.state_machine_execution_model
@@ -125,6 +122,8 @@ class StateMachinesEditorController(ExtendedController):
         """Called when the View was registered"""
         super(StateMachinesEditorController, self).register_view(view)
         self.view['notebook'].connect('switch-page', self.on_switch_page)
+        self.view['notebook'].connect('switch-page', self._remember_focus)
+        self.view['notebook'].connect_after('switch-page', self._restore_focus)
 
         # Add all already open state machines
         for state_machine in self.model.state_machines.values():
@@ -165,6 +164,20 @@ class StateMachinesEditorController(ExtendedController):
                     self.last_focused_state_machine_ids.append(new_sm_id)
                 return page
 
+    def _remember_focus(self, notebook, *_):
+        """Remember whether the focus is inside of the page that is going to be hidden"""
+        focus_widget = notebook.get_root().get_focus() if notebook.get_root() else None
+        self._focus_was_in_page = bool(focus_widget and focus_widget.is_ancestor(notebook))
+
+    def _restore_focus(self, notebook, _, page_num):
+        """Move the focus to the graphical editor of the new page, GTK moves it to the tab if the page is new"""
+        if not self._focus_was_in_page:
+            return
+        page = notebook.get_nth_page(page_num)
+        for sm_id, tab_info in self.tabs.items():
+            if tab_info['page'] is page:
+                self.get_controller(sm_id).view.editor.grab_focus()
+
     def rearrange_state_machines(self, page_num_by_sm_id):
         for sm_id, page_num in page_num_by_sm_id.items():
             state_machine_m = self.tabs[sm_id]['state_machine_m']
@@ -172,8 +185,8 @@ class StateMachinesEditorController(ExtendedController):
                                                state_machine_m, 'refused')
             set_tab_label_texts(tab_label, state_machine_m, state_machine_m.state_machine.marked_dirty)
             page = self.tabs[sm_id]['page']
-            self.view.notebook.remove_page(self.get_page_num(sm_id))
-            self.view.notebook.insert_page(page, tab, page_num)
+            remove_page(self.view.notebook, self.get_page_num(sm_id))
+            insert_page(self.view.notebook, page, tab, page_num)
 
     def get_page_num(self, state_machine_id):
         page = self.tabs[state_machine_id]['page']
@@ -211,9 +224,8 @@ class StateMachinesEditorController(ExtendedController):
 
         page = graphical_editor_view['main_frame']
 
-        self.view.notebook.append_page(page, tab)
+        insert_page(self.view.notebook, page, tab)
         self.view.notebook.set_tab_reorderable(page, True)
-        page.show_all()
 
         self.tabs[sm_id] = {'page': page,
                             'state_machine_m': state_machine_m,
@@ -240,8 +252,8 @@ class StateMachinesEditorController(ExtendedController):
         old_label_colors = list(range(number_of_pages))
         for p in range(number_of_pages):
             page = self.view["notebook"].get_nth_page(p)
-            label = self.view["notebook"].get_tab_label(page).get_child().get_children()[0]
-            old_label_colors[p] = label.get_style_context().get_color(Gtk.StateType.NORMAL)
+            label = self.view["notebook"].get_tab_label(page).tab_label
+            old_label_colors[p] = label.get_color()
 
         if not self.view.notebook.get_current_page() == page_id:
             self.view.notebook.set_current_page(page_id)
@@ -249,7 +261,7 @@ class StateMachinesEditorController(ExtendedController):
         # set the old colors
         for p in range(number_of_pages):
             page = self.view["notebook"].get_nth_page(p)
-            label = self.view["notebook"].get_tab_label(page).get_child().get_children()[0]
+            label = self.view["notebook"].get_tab_label(page).tab_label
 
     def set_active_state_machine(self, state_machine_id):
         page_num = self.get_page_num(state_machine_id)
@@ -291,7 +303,7 @@ class StateMachinesEditorController(ExtendedController):
                     not self.tabs[sm_id]['file_system_path'] == sm.file_system_path or \
                     not self.tabs[sm_id]['root_state_name'] == sm.root_state.name:
 
-                label = self.view["notebook"].get_tab_label(self.tabs[sm_id]["page"]).get_child().get_children()[0]
+                label = self.view["notebook"].get_tab_label(self.tabs[sm_id]["page"]).tab_label
                 set_tab_label_texts(label, state_machine_m, unsaved_changes=sm.marked_dirty)
 
                 self.tabs[sm_id]['file_system_path'] = sm.file_system_path
@@ -519,12 +531,12 @@ class StateMachinesEditorController(ExtendedController):
         if active_state_machine_id is None:
             # un-mark all state machine that are marked with execution-running style class
             for tab in self.tabs.values():
-                label = notebook.get_tab_label(tab['page']).get_child().get_children()[0]
-                if label.get_style_context().has_class(constants.execution_running_style_class):
-                    label.get_style_context().remove_class(constants.execution_running_style_class)
+                label = notebook.get_tab_label(tab['page']).tab_label
+                if label.has_css_class(constants.execution_running_style_class):
+                    label.remove_css_class(constants.execution_running_style_class)
         else:
             # mark active state machine with execution-running style class
             page = self.get_page_for_state_machine_id(active_state_machine_id)
             if page:
-                label = notebook.get_tab_label(page).get_child().get_children()[0]
-                label.get_style_context().add_class(constants.execution_running_style_class)
+                label = notebook.get_tab_label(page).tab_label
+                label.add_css_class(constants.execution_running_style_class)

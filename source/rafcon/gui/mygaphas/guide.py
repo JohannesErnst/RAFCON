@@ -34,7 +34,7 @@ class GuideMixin(object):
         These are all items close to one of the edges, which are neither moved nor selected.
         """
         view = self.view
-        width, height = view.get_allocated_width(), view.get_allocated_height()
+        width, height = view.get_width(), view.get_height()
         excluded_items = {self.item} | set(view.canvas.get_all_children(self.item)) | view.selected_items
 
         def get_items(rectangles):

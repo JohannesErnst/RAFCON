@@ -1,31 +1,27 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<!-- Generated with glade 3.20.0 -->
+<?xml version='1.0' encoding='UTF-8'?>
 <interface>
-  <requires lib="gtk+" version="3.20"/>
+  <requires lib="gtk" version="4.0" />
   <object class="GtkBox" id="global_variable_vbox">
-    <property name="visible">True</property>
-    <property name="can_focus">False</property>
     <property name="orientation">vertical</property>
     <child>
       <object class="GtkScrolledWindow" id="scroller">
-        <property name="visible">True</property>
-        <property name="can_focus">True</property>
-        <child>
+        <property name="vexpand">1</property>
+        <property name="focusable">1</property>
+        <property name="child">
           <object class="GtkTreeView" id="global_variable_tree_view">
-            <property name="visible">True</property>
-            <property name="can_focus">True</property>
-            <property name="headers_clickable">False</property>
+            <property name="focusable">1</property>
+            <property name="headers_clickable">0</property>
             <property name="enable_grid_lines">horizontal</property>
             <child internal-child="selection">
-              <object class="GtkTreeSelection"/>
+              <object class="GtkTreeSelection" />
             </child>
             <child>
               <object class="GtkTreeViewColumn" id="name_col">
                 <property name="sizing">autosize</property>
                 <property name="title">Name</property>
-                <property name="expand">True</property>
+                <property name="expand">1</property>
                 <child>
-                  <object class="GtkCellRendererText" id="name_text"/>
+                  <object class="GtkCellRendererText" id="name_text" />
                   <attributes>
                     <attribute name="text">0</attribute>
                   </attributes>
@@ -36,9 +32,9 @@
               <object class="GtkTreeViewColumn" id="type_col1">
                 <property name="sizing">autosize</property>
                 <property name="title">Data Type</property>
-                <property name="expand">True</property>
+                <property name="expand">1</property>
                 <child>
-                  <object class="GtkCellRendererText" id="type_text"/>
+                  <object class="GtkCellRendererText" id="type_text" />
                   <attributes>
                     <attribute name="text">1</attribute>
                   </attributes>
@@ -49,9 +45,9 @@
               <object class="GtkTreeViewColumn" id="value_col">
                 <property name="sizing">autosize</property>
                 <property name="title">Value</property>
-                <property name="expand">True</property>
+                <property name="expand">1</property>
                 <child>
-                  <object class="GtkCellRendererText" id="value_text"/>
+                  <object class="GtkCellRendererText" id="value_text" />
                   <attributes>
                     <attribute name="text">2</attribute>
                   </attributes>
@@ -62,9 +58,9 @@
               <object class="GtkTreeViewColumn" id="locked_col">
                 <property name="sizing">autosize</property>
                 <property name="title">Locked</property>
-                <property name="expand">True</property>
+                <property name="expand">1</property>
                 <child>
-                  <object class="GtkCellRendererText" id="locked_text"/>
+                  <object class="GtkCellRendererText" id="locked_text" />
                   <attributes>
                     <attribute name="text">3</attribute>
                   </attributes>
@@ -72,87 +68,41 @@
               </object>
             </child>
           </object>
-        </child>
+        </property>
       </object>
-      <packing>
-        <property name="expand">True</property>
-        <property name="fill">True</property>
-        <property name="position">0</property>
-      </packing>
     </child>
     <child>
       <object class="GtkBox" id="global_variables_toolbar">
-        <property name="visible">True</property>
-        <property name="can_focus">False</property>
         <child>
-          <object class="GtkButton" id="unlock_global_variable_button">
-            <property name="label" translatable="yes">Unlock</property>
-            <property name="visible">True</property>
-            <property name="can_focus">True</property>
-            <property name="receives_default">False</property>
-            <property name="border_width">5</property>
+          <object class="GtkButton" id="new_global_variable_button">
+            <property name="halign">end</property>
+            <property name="hexpand">1</property>
+            <property name="label" translatable="1">Add</property>
+            <property name="focusable">1</property>
           </object>
-          <packing>
-            <property name="expand">False</property>
-            <property name="fill">True</property>
-            <property name="pack_type">end</property>
-            <property name="position">0</property>
-          </packing>
-        </child>
-        <child>
-          <object class="GtkButton" id="lock_global_variable_button">
-            <property name="label" translatable="yes">Lock</property>
-            <property name="visible">True</property>
-            <property name="can_focus">True</property>
-            <property name="receives_default">False</property>
-            <property name="border_width">5</property>
-          </object>
-          <packing>
-            <property name="expand">False</property>
-            <property name="fill">True</property>
-            <property name="pack_type">end</property>
-            <property name="position">1</property>
-          </packing>
         </child>
         <child>
           <object class="GtkButton" id="delete_global_variable_button">
-            <property name="label" translatable="yes">Remove</property>
-            <property name="visible">True</property>
-            <property name="can_focus">True</property>
-            <property name="receives_default">False</property>
-            <property name="border_width">5</property>
+            <property name="label" translatable="1">Remove</property>
+            <property name="focusable">1</property>
           </object>
-          <packing>
-            <property name="expand">False</property>
-            <property name="fill">True</property>
-            <property name="pack_type">end</property>
-            <property name="position">2</property>
-          </packing>
         </child>
         <child>
-          <object class="GtkButton" id="new_global_variable_button">
-            <property name="label" translatable="yes">Add</property>
-            <property name="visible">True</property>
-            <property name="can_focus">True</property>
-            <property name="receives_default">False</property>
-            <property name="border_width">5</property>
+          <object class="GtkButton" id="lock_global_variable_button">
+            <property name="label" translatable="1">Lock</property>
+            <property name="focusable">1</property>
           </object>
-          <packing>
-            <property name="expand">False</property>
-            <property name="fill">True</property>
-            <property name="pack_type">end</property>
-            <property name="position">3</property>
-          </packing>
+        </child>
+        <child>
+          <object class="GtkButton" id="unlock_global_variable_button">
+            <property name="label" translatable="1">Unlock</property>
+            <property name="focusable">1</property>
+          </object>
         </child>
         <style>
-          <class name="widget-toolbar"/>
+          <class name="widget-toolbar" />
         </style>
       </object>
-      <packing>
-        <property name="expand">False</property>
-        <property name="fill">True</property>
-        <property name="position">1</property>
-      </packing>
     </child>
   </object>
 </interface>

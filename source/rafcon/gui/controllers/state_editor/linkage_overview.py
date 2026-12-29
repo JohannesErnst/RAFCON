@@ -24,6 +24,7 @@ from rafcon.gui.controllers.state_editor.io_data_port_list import InputPortListC
 from rafcon.gui.controllers.state_editor.scoped_variable_list import ScopedVariableListController
 from rafcon.gui.controllers.state_editor.outcomes import StateOutcomesEditorController
 from rafcon.gui.models import LibraryStateModel, ContainerStateModel
+from rafcon.gui.utils.gtk_utils import destroy_widget
 
 
 class LinkageOverviewController(ExtendedController, ModelMT):
@@ -38,7 +39,7 @@ class LinkageOverviewController(ExtendedController, ModelMT):
         self.add_controller('scoped_variables', ScopedVariableListController(scoped_variable_state_m, view.scope_view))
 
         if not isinstance(scoped_variable_state_m, ContainerStateModel):
-            view['scoped_box'].destroy()
+            destroy_widget(view['scoped_box'])
 
         view.inputs_view.show()
         view.outputs_view.show()

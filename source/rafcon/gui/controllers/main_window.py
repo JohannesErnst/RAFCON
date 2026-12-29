@@ -25,6 +25,7 @@ import os
 import logging
 from gi.repository import Gtk
 from gi.repository import Gdk
+from gi.repository import GLib
 from functools import partial
 
 import rafcon.core.config
@@ -54,6 +55,8 @@ import rafcon.gui.helpers.label as gui_helper_label
 from rafcon.gui.models.state_machine_manager import StateMachineManagerModel
 from rafcon.gui.runtime_config import global_runtime_config
 from rafcon.gui.shortcut_manager import ShortcutManager
+from rafcon.gui.utils.gtk_utils import append_to_box, destroy_widget, pack_end_child, pack_start_child, \
+    remove_from_parent
 from rafcon.gui.utils import constants, wait_for_gui
 from rafcon.utils import log, log_helpers
 from rafcon.utils import plugins
@@ -213,9 +216,9 @@ class MainWindowController(ExtendedController):
         view.right_bar_window.initialize_title('STATE EDITOR')
         view.console_window.initialize_title('CONSOLE')
 
-        self.left_bar_child = view['top_level_h_pane'].get_child1()
-        self.right_bar_child = view['right_h_pane'].get_child2()
-        self.console_child = view['central_v_pane'].get_child2()
+        self.left_bar_child = view['top_level_h_pane'].get_start_child()
+        self.right_bar_child = view['right_h_pane'].get_end_child()
+        self.console_child = view['central_v_pane'].get_end_child()
 
         self.left_bar_hidden = False
         self.right_bar_hidden = False
@@ -229,9 +232,8 @@ class MainWindowController(ExtendedController):
         # The sidebars have no corresponding controller that could destroy the views what cause the connected methods
         # to stay connected to (hold references on) the main window controller. So, we do this here. TODO D-solve it
         self.shortcut_manager.destroy()
-        self.left_bar_child.destroy()
-        self.right_bar_child.destroy()
-        self.console_child.destroy()
+        for child in (self.left_bar_child, self.right_bar_child, self.console_child):
+            destroy_widget(child)
 
         # Afterwards destroy all other controllers
         super(MainWindowController, self).destroy()
@@ -258,8 +260,8 @@ class MainWindowController(ExtendedController):
         # using helper function to connect functions to GUI elements to be able to access the handler id later on
 
         self.connect_button_to_function('main_window',
-                                        "delete_event",
-                                        self.get_controller('menu_bar_controller').on_quit_activate)
+                                        "close-request",
+                                        self.get_controller('menu_bar_controller').on_close_request)
 
         # connect left bar, right bar and console hide buttons' signals to their corresponding methods
         self.connect_button_to_function('left_bar_hide_button', "clicked", self.on_left_bar_hide_clicked)
@@ -315,10 +317,12 @@ class MainWindowController(ExtendedController):
         view['lower_notebook'].connect('switch-page', self.on_notebook_tab_switch, view['lower_notebook_title'],
                                        view.left_bar_window, 'lower')
 
-        view.get_parent_widget().connect("configure-event", self.update_widget_runtime_config, "MAIN_WINDOW")
-        view.left_bar_window.get_parent_widget().connect("configure-event", self.update_widget_runtime_config, "LEFT_BAR_WINDOW")
-        view.right_bar_window.get_parent_widget().connect("configure-event", self.update_widget_runtime_config, "RIGHT_BAR_WINDOW")
-        view.console_window.get_parent_widget().connect("configure-event", self.update_widget_runtime_config, "CONSOLE_WINDOW")
+        for window_view, window_name in ((view, "MAIN_WINDOW"), (view.left_bar_window, "LEFT_BAR_WINDOW"),
+                                         (view.right_bar_window, "RIGHT_BAR_WINDOW"),
+                                         (view.console_window, "CONSOLE_WINDOW")):
+            for property_name in ("default-width", "default-height", "maximized"):
+                window_view.get_parent_widget().connect("notify::" + property_name,
+                                                        self.update_widget_runtime_config, window_name)
 
         # save pane positions in the runtime config on every change
         connect_mouse_release(view['top_level_h_pane'], self.update_widget_runtime_config, "LEFT_BAR_DOCKED")
@@ -327,7 +331,7 @@ class MainWindowController(ExtendedController):
         view['show_search_bar'].connect("toggled", self.update_search_bar_visibility, "TOGGLED")
 
         # hide not usable buttons
-        self.view['step_buttons'].hide()
+        self.view['step_buttons'].set_visible(False)
 
 
         # Initializing Main Window Size & Position
@@ -362,15 +366,17 @@ class MainWindowController(ExtendedController):
             if property.name == "max-position":
                 self.set_pane_position(last_pane_config, max_value=widget.props.max_position)
 
-        def deferred_pane_positioning(*args):
-            self.view[first_pane_id].disconnect_by_func(deferred_pane_positioning)
+        def deferred_pane_positioning(pane, _):
+            if pane.get_width() == 0:
+                return GLib.SOURCE_CONTINUE
             for config_id in constants.PANE_ID:
                 self.set_pane_position(config_id)
             # position of last pane needs to be set again if its max-position property changes
             self._max_position_notification_id = self.view[last_pane_id].connect("notify", last_pane_property_changed)
+            return GLib.SOURCE_REMOVE
 
         # Set positions after all panes have been drawn once
-        self.view[first_pane_id].connect_after("draw", deferred_pane_positioning)
+        self.view[first_pane_id].add_tick_callback(deferred_pane_positioning)
 
         plugins.run_hook("main_window_setup", self)
 
@@ -437,16 +443,16 @@ class MainWindowController(ExtendedController):
 
         current_execution_mode = execution_engine.status.execution_mode
         if current_execution_mode is StateMachineExecutionStatus.STARTED:
-            self.view['step_buttons'].hide()
+            self.view['step_buttons'].set_visible(False)
             self._set_single_button_active('button_start_shortcut')
         elif current_execution_mode is StateMachineExecutionStatus.PAUSED:
-            self.view['step_buttons'].hide()
+            self.view['step_buttons'].set_visible(False)
             self._set_single_button_active('button_pause_shortcut')
         elif execution_engine.finished_or_stopped():
-            self.view['step_buttons'].hide()
+            self.view['step_buttons'].set_visible(False)
             self._set_single_button_active('button_stop_shortcut')
         else:  # all step modes
-            self.view['step_buttons'].show()
+            self.view['step_buttons'].set_visible(True)
             self._set_single_button_active('button_step_mode_shortcut')
 
     def _set_single_button_active(self, active_button_name):
@@ -490,40 +496,41 @@ class MainWindowController(ExtendedController):
             self.modification_history_was_focused = False
 
     def on_left_bar_return_clicked(self, widget, event=None):
-        self.view['left_bar_return_button'].hide()
-        self.view['top_level_h_pane'].pack1(self.left_bar_child, resize=True, shrink=False)
+        self.view['left_bar_return_button'].set_visible(False)
+        pack_start_child(self.view['top_level_h_pane'], self.left_bar_child)
         self.left_bar_hidden = False
 
     def on_right_bar_return_clicked(self, widget, event=None):
-        self.view['right_bar_return_button'].hide()
-        self.view['right_h_pane'].pack2(self.right_bar_child, resize=False, shrink=False)
+        self.view['right_bar_return_button'].set_visible(False)
+        pack_end_child(self.view['right_h_pane'], self.right_bar_child, resize=False)
         self.right_bar_hidden = False
 
     def on_console_return_clicked(self, widget, event=None):
-        self.view['console_return_button'].hide()
-        self.view['central_v_pane'].pack2(self.console_child, resize=True, shrink=False)
+        self.view['console_return_button'].set_visible(False)
+        pack_end_child(self.view['central_v_pane'], self.console_child)
         self.console_hidden = False
 
     def on_left_bar_hide_clicked(self, widget, event=None):
-        self.view['top_level_h_pane'].remove(self.left_bar_child)
-        self.view['left_bar_return_button'].show()
+        self.view['top_level_h_pane'].set_start_child(None)
+        self.view['left_bar_return_button'].set_visible(True)
         self.left_bar_hidden = True
 
     def on_right_bar_hide_clicked(self, widget, event=None):
-        self.view['right_h_pane'].remove(self.right_bar_child)
-        self.view['right_bar_return_button'].show()
+        self.view['right_h_pane'].set_end_child(None)
+        self.view['right_bar_return_button'].set_visible(True)
         self.right_bar_hidden = True
 
     def on_console_hide_clicked(self, widget, event=None):
-        self.view['central_v_pane'].remove(self.console_child)
-        self.view['console_return_button'].show()
+        self.view['central_v_pane'].set_end_child(None)
+        self.view['console_return_button'].set_visible(True)
         self.console_hidden = True
 
-    def undock_window_callback(self, widget, event, undocked_window):
-        if event.new_window_state & Gdk.WindowState.WITHDRAWN or event.new_window_state & Gdk.WindowState.ICONIFIED:
-            undocked_window.iconify()
+    def undock_window_callback(self, surface, _, undocked_window):
+        """Minimize an undocked window together with the main window"""
+        if surface.get_state() & Gdk.ToplevelState.MINIMIZED:
+            undocked_window.minimize()
         else:
-            undocked_window.deiconify()
+            undocked_window.unminimize()
 
     def undock_sidebar(self, window_key, widget=None, event=None):
         """Undock/separate sidebar into independent window
@@ -541,18 +548,19 @@ class MainWindowController(ExtendedController):
         undocked_window_view = getattr(self.view, undocked_window_name)
         undocked_window = undocked_window_view.get_parent_widget()
         if os.getenv("RAFCON_START_MINIMIZED", False):
-            undocked_window.iconify()
+            undocked_window.minimize()
 
         gui_helper_label.set_window_size_and_position(undocked_window, window_key)
 
-        self.view[widget_name].get_parent().remove(self.view[widget_name])
-        undocked_window_view['central_eventbox'].add(self.view[widget_name])
-        self.view['undock_{}_button'.format(widget_name)].hide()
+        remove_from_parent(self.view[widget_name])
+        append_to_box(undocked_window_view['central_eventbox'], self.view[widget_name], expand=True)
+        self.view['undock_{}_button'.format(widget_name)].set_visible(False)
         getattr(self, 'on_{}_hide_clicked'.format(widget_name))(None)
-        self.view['{}_return_button'.format(widget_name)].hide()
+        self.view['{}_return_button'.format(widget_name)].set_visible(False)
 
         main_window = self.view.get_parent_widget()
-        state_handler = main_window.connect('window-state-event', self.undock_window_callback, undocked_window)
+        surface = main_window.get_surface()
+        state_handler = surface.connect('notify::state', self.undock_window_callback, undocked_window)
         self.handler_ids[undocked_window_name] = {"state": state_handler}
         undocked_window.set_transient_for(main_window)
         main_window.grab_focus()
@@ -569,14 +577,16 @@ class MainWindowController(ExtendedController):
         undocked_window_name = window_key.lower() + '_window'
         widget_name = window_key.lower()
 
-        self.view['main_window'].disconnect(self.handler_ids[undocked_window_name]['state'])
+        self.view['main_window'].get_surface().disconnect(self.handler_ids[undocked_window_name]['state'])
         getattr(self, 'on_{}_return_clicked'.format(widget_name))(None)
 
-        self.view[widget_name].get_parent().remove(self.view[widget_name])
-        self.view[sidebar_name].pack_start(self.view[widget_name], True, True, 0)
+        remove_from_parent(self.view[widget_name])
+        append_to_box(self.view[sidebar_name], self.view[widget_name], expand=True)
+        if window_key != 'LEFT_BAR':  # the button to hide the bar comes last, except for the left bar
+            self.view[sidebar_name].reorder_child_after(self.view[widget_name], None)
 
         self.get_controller(controller_name).hide_window()
-        self.view['undock_{}_button'.format(widget_name)].show()
+        self.view['undock_{}_button'.format(widget_name)].set_visible(True)
 
         # restore the position of the pane
         self.set_pane_position(config_id_for_pane_position)
@@ -665,13 +675,13 @@ class MainWindowController(ExtendedController):
         lower_notebook_title = gui_helper_label.get_notebook_tab_title(self.view['lower_notebook'], lower_page_num)
         if any([title in upper_notebook_title for title in ['LIBRARIES', "STATES TREE"]]) or \
                 any([title in lower_notebook_title for title in ['LIBRARIES', "STATES TREE"]]):
-            self.view["collapse_tree_button"].show()
+            self.view["collapse_tree_button"].set_visible(True)
         else:
-            self.view["collapse_tree_button"].hide()
+            self.view["collapse_tree_button"].set_visible(False)
         if upper_notebook_title == 'LIBRARIES':
-            self.view["show_search_bar"].show()
+            self.view["show_search_bar"].set_visible(True)
         else:
-            self.view["show_search_bar"].hide()
+            self.view["show_search_bar"].set_visible(False)
 
     def on_collapse_button_clicked(self, button):
         upper_page_num = self.view['upper_notebook'].get_current_page()

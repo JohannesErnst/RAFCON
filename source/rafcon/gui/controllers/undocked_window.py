@@ -38,4 +38,4 @@ class UndockedWindowController(ExtendedController):
         self.add_controller('top_tool_bar_undocked_window_controller', self.top_tool_bar_undocked_window_controller)
 
     def hide_window(self):
-        self.view['undock_window'].hide()
+        self.view['undock_window'].set_visible(False)

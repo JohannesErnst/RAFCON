@@ -17,10 +17,11 @@ from gi.repository import Gdk
 
 from rafcon.gui.clipboard import global_clipboard
 from rafcon.gui.controllers.utils.extended_controller import ExtendedController
-from rafcon.gui.helpers.events import connect_focus_out, connect_key_press, connect_key_release, \
+from rafcon.gui.helpers.events import connect_focus_out, connect_key_press, disconnect_events, \
     connect_mouse_press, connect_mouse_release, KeyEvent, LEFT_BUTTON, RIGHT_BUTTON
 from rafcon.gui.helpers.label import react_to_event, is_event_of_key_string
 from rafcon.gui.models.selection import Selection, reduce_to_parent_states
+from rafcon.gui.utils.gtk_utils import get_path_at_pos, set_cell_padding
 from rafcon.utils import log
 
 module_logger = log.get_logger(__name__)
@@ -59,8 +60,8 @@ class AbstractTreeViewController(ExtendedController):
 
         self.active_entry_widget = None
         self.widget_columns = self.tree_view.get_columns()
+        set_cell_padding(self.tree_view)
         self.signal_handlers = []
-        self.expose_event_count_after_key_release = 0
         self.__attached_renderers = list()
 
     def destroy(self):
@@ -77,7 +78,6 @@ class AbstractTreeViewController(ExtendedController):
         super(AbstractTreeViewController, self).register_view(view)
         self.signal_handlers.append((self._tree_selection,
                                      self._tree_selection.connect('changed', self.selection_changed)))
-        connect_key_release(self.tree_view, self.on_key_release_event)
         connect_mouse_release(self.tree_view, self.tree_view_keypress_callback)
         connect_key_press(self.tree_view, self.tree_view_keypress_callback)
         self._tree_selection.set_mode(Gtk.SelectionMode.MULTIPLE)
@@ -240,10 +240,8 @@ class AbstractTreeViewController(ExtendedController):
                     widget.disconnect(handler_id)
 
             editable = getattr(renderer, "editable")
-            remove_handler(editable, "focus_out_handler_id")
+            disconnect_events(editable, getattr(editable, "focus_out_controller"))
             remove_handler(editable, "cursor_move_handler_id")
-            remove_handler(editable, "insert_at_cursor_handler_id")
-            remove_handler(editable, "entry_widget_expose_event_handler_id")
             remove_handler(renderer, "editing_cancelled_handler_id")
 
         def on_focus_out(entry):
@@ -259,7 +257,7 @@ class AbstractTreeViewController(ExtendedController):
             # Gtk TODO: use idle_add if there are problems
             apply_method(renderer.ctrl.get_path(), entry.get_text())
 
-        def on_cursor_move_in_entry_widget(entry, step, count, extend_selection):
+        def on_cursor_move_in_entry_widget(entry, _):
             """Trigger scroll bar adjustments according active entry widgets cursor change
             """
             self.tree_view_keypress_callback(entry, None)
@@ -279,10 +277,8 @@ class AbstractTreeViewController(ExtendedController):
                                               use_align=False)
 
             editing_cancelled_handler_id = renderer.connect('editing-canceled', on_editing_canceled)
-            focus_out_handler_id = connect_focus_out(editable, on_focus_out)
-            cursor_move_handler_id = editable.connect('move-cursor', on_cursor_move_in_entry_widget)
-            insert_at_cursor_handler_id = editable.connect("insert-at-cursor", on_cursor_move_in_entry_widget)
-            entry_widget_expose_event_handler_id = editable.connect("draw", self.on_entry_widget_draw_event)
+            focus_out_controller = connect_focus_out(editable, on_focus_out)
+            cursor_move_handler_id = editable.connect("notify::cursor-position", on_cursor_move_in_entry_widget)
             # Store reference to editable and signal handler ids for later access when removing the handlers
             # see https://gitlab.gnome.org/GNOME/accerciser/commit/036689e70304a9e98ce31238dfad2432ad4c78ea
             # originally with renderer.set_data()
@@ -290,10 +286,8 @@ class AbstractTreeViewController(ExtendedController):
             setattr(renderer, "editable", editable)
             setattr(renderer, "editing_cancelled_handler_id", editing_cancelled_handler_id)
             # editable
-            setattr(editable, "focus_out_handler_id", focus_out_handler_id)
+            setattr(editable, "focus_out_controller", focus_out_controller)
             setattr(editable, "cursor_move_handler_id", cursor_move_handler_id)
-            setattr(editable, "insert_at_cursor_handler_id", insert_at_cursor_handler_id)
-            setattr(editable, "entry_widget_expose_event_handler_id", entry_widget_expose_event_handler_id)
             ctrl.active_entry_widget = editable
 
         def on_edited(renderer, path, new_value_str):
@@ -344,31 +338,30 @@ class AbstractTreeViewController(ExtendedController):
         """
         if isinstance(widget, Gtk.Entry) and self.view.scrollbar_widget is not None:
             # calculate the position of the scrollbar to be always centered with the entry widget cursor
-            # TODO check how to get sufficient the scroll-offset in the entry widget -> some times zero when not
-            # TODO the scrollbar is one step behind cursor -> so jump from pos1 to end works not perfect
-            entry_widget_scroll_offset, entry_widget_cursor_position, entry_widget_text_length = \
-                widget.get_properties(*["scroll-offset", "cursor-position", "text-length"])
-            cell_rect_of_entry_widget = widget.get_allocation()
+            entry_widget_text_length = widget.get_text_length()
+            entry_widget_cursor_position = widget.get_position()
+            entry_widget_scroll_offset = widget.get_property("scroll-offset")
+            entry_x = widget.translate_coordinates(self.tree_view, 0, 0)[0]
+            text_width = widget.create_pango_layout(widget.get_text()).get_pixel_size()[0]
 
             horizontal_scroll_bar = self.view.scrollbar_widget.get_hscrollbar()
             # entry_widget_text_length must be greater than zero otherwise DevisionByZero Exception
             if horizontal_scroll_bar is not None and float(entry_widget_text_length) > 0:
                 adjustment = horizontal_scroll_bar.get_adjustment()
-                layout_pixel_width = widget.get_layout().get_pixel_size()[0]
-                rel_pos = cell_rect_of_entry_widget.x - entry_widget_scroll_offset + \
-                    int(layout_pixel_width*float(entry_widget_cursor_position)/float(entry_widget_text_length))
+                rel_pos = entry_x - entry_widget_scroll_offset + \
+                    int(text_width*float(entry_widget_cursor_position)/float(entry_widget_text_length))
 
                 # optimize rel_pos for better user support
                 bounds = widget.get_selection_bounds()
                 if bounds and bounds[1] - bounds[0] == len(widget.get_text()):
                     # if text is fully selected stay in front as far as possible
-                    rel_pos = cell_rect_of_entry_widget.x
+                    rel_pos = entry_x
                     if self._horizontal_scrollbar_stay_in_front_if_possible():
                         return True
                 else:
                     # try to stay long at the beginning of the columns if the columns fully fit in
-                    rel_space = adjustment.get_page_size() - cell_rect_of_entry_widget.x
-                    if cell_rect_of_entry_widget.x + widget.get_layout().get_pixel_size()[0] < \
+                    rel_space = adjustment.get_page_size() - entry_x
+                    if entry_x + text_width < \
                             adjustment.get_page_size():
                         rel_pos = 0.
                     elif rel_space and rel_pos <= rel_space:
@@ -391,20 +384,11 @@ class AbstractTreeViewController(ExtendedController):
         if self.active_entry_widget:
             horizontal_scroll_bar = self.view.scrollbar_widget.get_hscrollbar()
             adjustment = horizontal_scroll_bar.get_adjustment()
-            cell_rect_of_entry_widget = self.active_entry_widget.get_allocation()
-            rel_space = adjustment.get_page_size() - cell_rect_of_entry_widget.x
+            entry_x = self.active_entry_widget.translate_coordinates(self.tree_view, 0, 0)[0]
+            rel_space = adjustment.get_page_size() - entry_x
             if rel_space > 20:
                 self._put_horizontal_scrollbar_onto_rel_pos(0.)
                 return True
-
-    def on_key_release_event(self, widget, event):
-        self.expose_event_count_after_key_release = 0
-
-    def on_entry_widget_draw_event(self, widget, event):
-        # take three signals because sometimes expose events come before cursor is set
-        if self.expose_event_count_after_key_release < 3:
-            AbstractTreeViewController.tree_view_keypress_callback(self, widget, event)
-        self.expose_event_count_after_key_release += 1
 
 
 class ListViewController(AbstractTreeViewController):
@@ -477,7 +461,7 @@ class ListViewController(AbstractTreeViewController):
         """
 
         if not event.is_double_click:
-            pthinfo = self.tree_view.get_path_at_pos(int(event.x), int(event.y))
+            pthinfo = get_path_at_pos(self.tree_view, event.x, event.y)
 
             if not event.is_control_pressed and not event.is_shift_pressed and event.button == RIGHT_BUTTON:
                 if pthinfo is not None:
@@ -527,7 +511,7 @@ class ListViewController(AbstractTreeViewController):
     def _handle_double_click(self, event):
         """ Double click with left mouse button focuses the element"""
         if event.button == LEFT_BUTTON:  # Left mouse button
-            path_info = self.tree_view.get_path_at_pos(int(event.x), int(event.y))
+            path_info = get_path_at_pos(self.tree_view, event.x, event.y)
             if path_info:  # Valid entry was clicked on
                 path = path_info[0]
                 iter = self.list_store.get_iter(path)

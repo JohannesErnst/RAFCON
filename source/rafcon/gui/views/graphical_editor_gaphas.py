@@ -23,6 +23,7 @@ from rafcon.gui.mygaphas.tools import HoverItemTool, ConnectionCreationTool, Con
     MoveItemTool, MultiSelectionTool, RightClickTool, MoveHandleTool, ZoomTool, PanTool, ToolChain
 from rafcon.gui.mygaphas.painter import ItemPainter, HoveredItemPainter, FocusedItemPainter, ToolPainter
 
+from rafcon.gui.utils.gtk_utils import append_to_box
 from rafcon.utils import log
 
 logger = log.get_logger(__name__)
@@ -58,8 +59,8 @@ class GraphicalEditorView(View, GObject.GObject):
             append(HoveredItemPainter(self.editor)). \
             append(FocusedItemPainter(self.editor)). \
             append(ToolPainter(self.editor))
-        self.scroller.add(self.editor)
-        self.v_box.pack_end(self.scroller, True, True, 0)
+        self.scroller.set_child(self.editor)
+        append_to_box(self.v_box, self.scroller, expand=True)
 
         self['main_frame'] = self.v_box
 

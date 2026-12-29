@@ -12,10 +12,11 @@
 # Rico Belder <rico.belder@dlr.de>
 # Sebastian Brunner <sebastian.brunner@dlr.de>
 
-from gi.repository import Gtk
+from gi.repository import Gio, Gtk
 from functools import partial
 
 from rafcon.gui.config import global_gui_config
+from rafcon.gui.utils.gtk_utils import get_pointer_position, parse_accelerator
 from rafcon.utils import log
 logger = log.get_logger(__name__)
 
@@ -28,15 +29,29 @@ class ShortcutManager(object):
     """
 
     def __init__(self, window):
-        # Setup window to listen for accelerators
         self.main_window = window
-        self.accel_group = Gtk.AccelGroup()
-        self.main_window.add_accel_group(self.accel_group)
+        self.accel_group = Gio.ListStore.new(Gtk.Shortcut)
+        self.__window_controllers = {}
+        self.add_window(window)
 
         self.__action_to_callbacks = {}
         self.__action_to_shortcuts = global_gui_config.get_config_value('SHORTCUTS', {})
         self.register_shortcuts()
         self.__controller_action_callbacks = {}
+
+    def add_window(self, window):
+        """Handle the shortcuts also in the given window"""
+        controller = Gtk.ShortcutController.new_for_model(self.accel_group)
+        # call the callbacks before the focused widget handles the key
+        controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        window.add_controller(controller)
+        self.__window_controllers[window] = controller
+
+    def remove_window(self, window):
+        """Stop handling the shortcuts in the given window"""
+        controller = self.__window_controllers.pop(window, None)
+        if controller is not None:
+            window.remove_controller(controller)
 
     def register_shortcuts(self):
         for action in self.__action_to_shortcuts:
@@ -47,19 +62,21 @@ class ShortcutManager(object):
                 self.__action_to_shortcuts[action] = shortcuts
             # Now register the shortcuts in the window to trigger the shortcut signal
             for shortcut in shortcuts:
-                keyval, modifier_mask = Gtk.accelerator_parse(shortcut)
+                keyval, modifier_mask = parse_accelerator(shortcut)
                 if keyval == 0 and modifier_mask == 0:  # No valid shortcut
                     logger.warning("No valid shortcut for shortcut %s", str(shortcut))
                     continue
-                callback = partial(self.__on_shortcut, action)  # Bind the action to the callback function
-                self.accel_group.connect(keyval, modifier_mask, Gtk.AccelFlags.VISIBLE, callback)
+                # Bind the action to the callback function
+                callback = partial(self.__on_shortcut, action, keyval, modifier_mask)
+                self.accel_group.append(Gtk.Shortcut.new(Gtk.KeyvalTrigger.new(keyval, modifier_mask),
+                                                         Gtk.CallbackAction.new(callback)))
 
-    def __on_shortcut(self, action, accel_group, window, key_value, modifier_mask):
-        pointer = self.main_window.get_pointer()
-        res = self.trigger_action(action, key_value, modifier_mask, cursor_position=(pointer.x, pointer.y))
+    def __on_shortcut(self, action, key_value, modifier_mask, *_):
+        cursor_position = get_pointer_position(self.main_window)
+        res = self.trigger_action(action, key_value, modifier_mask, cursor_position=cursor_position)
         # If returning False, the shortcut is forwarded to GTK to be used for default actions (like copy and paste in
         #  a text field). If a controller wants to prevent this, it has to return True.
-        return res
+        return bool(res)
 
     def add_callback_for_action(self, action, callback):
         """Adds a callback function to an action
@@ -138,11 +155,7 @@ class ShortcutManager(object):
         return res
 
     def remove_shortcuts(self):
-        for action in self.__action_to_shortcuts:
-            shortcuts = self.__action_to_shortcuts[action]
-            for shortcut in shortcuts:
-                keyval, modifier_mask = Gtk.accelerator_parse(shortcut)
-                self.accel_group.disconnect_key(keyval, modifier_mask)
+        self.accel_group.remove_all()
 
     def update_shortcuts(self):
         logger.info("Updating Shortcuts")
@@ -152,7 +165,8 @@ class ShortcutManager(object):
     def destroy(self):
         self.remove_shortcuts()
         self.__controller_action_callbacks.clear()
-        self.main_window.remove_accel_group(self.accel_group)
+        for window in list(self.__window_controllers):
+            self.remove_window(window)
         self.main_window = None
         self.accel_group = None
 

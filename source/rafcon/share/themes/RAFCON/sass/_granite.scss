@@ -67,8 +67,6 @@ toolbar.bottom-toolbar {
 // Sidebar & Source List
 //
 .source-list {
-  -GtkTreeView-horizontal-separator: 1px;
-  -GtkTreeView-vertical-separator: 6px;
 }
 
 .source-list,
@@ -129,7 +127,6 @@ toolbar.bottom-toolbar {
 .source-list.category-expander {
     color: $fg_color;
     -gtk-icon-source: -gtk-icontheme("pan-end-symbolic");
-    -GtkTreeView-expander-size: 16;
 }
 
 .source-list.category-expander,

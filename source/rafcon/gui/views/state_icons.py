@@ -57,3 +57,12 @@ class StateIconView(View, Gtk.IconView):
             ), "Add/Drag and Drop " + state_class.__name__])
 
         self['state_icon_view'] = self
+
+    def do_measure(self, orientation, for_size):
+        """Request the space for all icons in one row, by default the view requests the space for one column"""
+        size = Gtk.IconView.do_measure(self, orientation, -1)[0]
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            size *= len(self.states)
+        else:
+            size //= len(self.states)
+        return size, size, -1, -1

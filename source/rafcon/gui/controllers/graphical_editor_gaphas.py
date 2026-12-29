@@ -20,8 +20,6 @@
 
 """
 
-from gi.repository import Gtk
-from gi.repository import Gdk
 from gi.repository import GLib
 import time
 from functools import partial
@@ -34,6 +32,7 @@ from rafcon.core.states.state import StateType
 from rafcon.gui.clipboard import global_clipboard
 from rafcon.gui.controllers.utils.extended_controller import ExtendedController
 
+from rafcon.gui.helpers.events import connect_drop_target
 from rafcon.gui.helpers.label import react_to_event
 from rafcon.gui.helpers.meta_data import generate_default_state_meta_data
 import rafcon.gui.utils.constants as gui_constants
@@ -68,8 +67,8 @@ class GraphicalEditorController(ExtendedController):
         element
     """
 
-    drag_motion_handler_id = None
     focus_changed_handler_id = None
+    _allocation_handler_id = None
 
     def __init__(self, model, view):
         """Constructor"""
@@ -87,8 +86,6 @@ class GraphicalEditorController(ExtendedController):
 
         view.setup_canvas(self.canvas, self.zoom)
 
-        view.editor.drag_dest_set(Gtk.DestDefaults.ALL, None, Gdk.DragAction.COPY)
-        view.editor.drag_dest_add_text_targets()
         logger.verbose("Time spent in init %s seconds for state machine %s"
                        "", time.time() - start_time, self.model.state_machine_id)
 
@@ -104,8 +101,7 @@ class GraphicalEditorController(ExtendedController):
 
         self.view.connect('meta_data_changed', self._meta_data_changed)
         self.focus_changed_handler_id = self.view.editor.connect('focus-changed', self._move_focused_item_into_viewport)
-        self.view.editor.connect("drag-data-received", self.on_drag_data_received)
-        self.drag_motion_handler_id = self.view.editor.connect("drag-motion", self.on_drag_motion)
+        connect_drop_target(self.view.editor, self.on_drag_motion, self.on_drag_data_received)
 
         state_machine_execution_engine.breakpoint_manager.add_listener(self._on_breakpoint_changed)
 
@@ -164,19 +160,13 @@ class GraphicalEditorController(ExtendedController):
             self.update_view()
 
     @lock_state_machine
-    def on_drag_data_received(self, widget, context, x, y, data, info, time):
+    def on_drag_data_received(self, x, y, state_id_insert):
         """Receives state_id from LibraryTree and moves the state to the position of the mouse
 
-        :param widget:
-        :param context:
-        :param x: Integer: x-position of mouse
-        :param y: Integer: y-position of mouse
-        :param data: SelectionData: contains state_id
-        :param info:
-        :param time:
+        :param float x: x-position of mouse
+        :param float y: y-position of mouse
+        :param str state_id_insert: The id of the inserted state
         """
-
-        state_id_insert = data.get_text()
         parent_m = self.model.selection.get_selected_state()
         if not isinstance(parent_m, ContainerStateModel):
             return
@@ -191,14 +181,11 @@ class GraphicalEditorController(ExtendedController):
         self._meta_data_changed(None, state_v.model, 'append_to_last_change', True)
 
     @lock_state_machine
-    def on_drag_motion(self, widget, context, x, y, time):
+    def on_drag_motion(self, x, y):
         """Changes the selection on mouse over during drag motion
 
-        :param widget:
-        :param context:
-        :param x: Integer: x-position of mouse
-        :param y: Integer: y-position of mouse
-        :param time:
+        :param float x: x-position of mouse
+        :param float y: y-position of mouse
         """
         hovered_item, _ = self.view.editor.get_handle_at_point((x, y))
         if not hovered_item:
@@ -279,9 +266,7 @@ class GraphicalEditorController(ExtendedController):
         :param view:
         :param StateView | ConnectionView | PortView focused_item: The focused item
         """
-        self.view.editor.handler_block(self.drag_motion_handler_id)
         self.move_item_into_viewport(focused_item)
-        self.view.editor.handler_unblock(self.drag_motion_handler_id)
 
     def move_item_into_viewport(self, item):
         """Causes the `item` to be moved into the viewport
@@ -294,6 +279,9 @@ class GraphicalEditorController(ExtendedController):
         
         if not item:
             return
+        if not self._is_view_allocated():
+            self._call_after_allocation(self.move_item_into_viewport, item)
+            return
         HORIZONTAL = 0
         VERTICAL = 1
         if not isinstance(item, (Element, Line)):
@@ -302,7 +290,7 @@ class GraphicalEditorController(ExtendedController):
             state_v = self.canvas.get_parent(item)
         else:
             state_v = item
-        viewport_size = self.view.editor.get_allocation().width, self.view.editor.get_allocation().height
+        viewport_size = self.view.editor.get_width(), self.view.editor.get_height()
         state_size = self.view.editor.get_matrix_i2v(state_v).transform_distance(state_v.width, state_v.height)
         min_relative_size = min(viewport_size[i] / state_size[i] for i in [HORIZONTAL, VERTICAL])
 
@@ -320,13 +308,33 @@ class GraphicalEditorController(ExtendedController):
 
         state_pos = self.view.editor.get_matrix_i2v(state_v).transform_point(0, 0)
         state_size = self.view.editor.get_matrix_i2v(state_v).transform_distance(state_v.width, state_v.height)
-        viewport_size = self.view.editor.get_allocation().width, self.view.editor.get_allocation().height
+        viewport_size = self.view.editor.get_width(), self.view.editor.get_height()
 
         # Calculate offset around state so that the state is centered in the viewport
         padding_offset_horizontal = (viewport_size[HORIZONTAL] - state_size[HORIZONTAL]) / 2.
         padding_offset_vertical = (viewport_size[VERTICAL] - state_size[VERTICAL]) / 2.
         self.view.editor.hadjustment.set_value(state_pos[HORIZONTAL] - padding_offset_horizontal)
         self.view.editor.vadjustment.set_value(state_pos[VERTICAL] - padding_offset_vertical)
+
+    def _is_view_allocated(self):
+        """Whether the size of the view is known, GTK sets it as soon as the view is shown for the first time"""
+        return self.view.editor.get_width() > 0 and self.view.editor.get_height() > 0
+
+    def _call_after_allocation(self, function, *args):
+        """Call the function as soon as the size of the view is known, replaces the function of the previous call"""
+        if self._allocation_handler_id is not None:
+            self.view.editor.disconnect(self._allocation_handler_id)
+
+        def on_resized(editor, width, height):
+            if width > 0 and height > 0:
+                editor.disconnect(self._allocation_handler_id)
+                self._allocation_handler_id = None
+                GLib.idle_add(call)
+
+        def call():
+            if self.view:  # not destroyed in the meantime
+                function(*args)
+        self._allocation_handler_id = self.view.editor.connect("resize", on_resized)
 
     def _meta_data_changed(self, view, model, name, affects_children):
         msg = MetaSignalMsg('graphical_editor_gaphas', name, affects_children)
@@ -734,11 +742,14 @@ class GraphicalEditorController(ExtendedController):
         state_v = self.canvas.get_view_for_model(state_m)
         if state_v is None:
             logger.warning('There is no view for state model %s', state_m)
+        if not self._is_view_allocated():
+            self._call_after_allocation(self.set_focus_to_state_model, state_m, ratio_requested)
+            return
         self.move_item_into_viewport(state_v)
         # check_relative size in view and call it again if the state is still very small
         state_v = self.canvas.get_view_for_model(state_machine_m.root_state)
         state_size = self.view.editor.get_matrix_i2v(state_v).transform_distance(state_v.width, state_v.height)
-        viewport_size = self.view.editor.get_allocation().width, self.view.editor.get_allocation().height
+        viewport_size = self.view.editor.get_width(), self.view.editor.get_height()
         if state_size[0] < ratio_requested*viewport_size[0] and state_size[1] < ratio_requested*viewport_size[1]:
             self.set_focus_to_state_model(state_m, ratio_requested)
 

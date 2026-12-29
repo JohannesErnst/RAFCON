@@ -41,10 +41,10 @@ class LinkageOverviewView(View):
         self.outputs_view = LinkageOverviewDataView()
         self.scope_view = LinkageOverviewDataView()
         self.outcomes_view = LinkageOverviewLogicView()
-        self['inputs_scroller'].add(self.inputs_view.get_parent_widget())
-        self['outputs_scroller'].add(self.outputs_view.get_parent_widget())
-        self['scoped_scroller'].add(self.scope_view.get_parent_widget())
-        self['outcomes_scroller'].add(self.outcomes_view.get_parent_widget())
+        self['inputs_scroller'].set_child(self.inputs_view.get_parent_widget())
+        self['outputs_scroller'].set_child(self.outputs_view.get_parent_widget())
+        self['scoped_scroller'].set_child(self.scope_view.get_parent_widget())
+        self['outcomes_scroller'].set_child(self.outcomes_view.get_parent_widget())
         self.inputs_view.scrollbar_widget = self['inputs_scroller']
         self.outputs_view.scrollbar_widget = self['outputs_scroller']
         self.scope_view.scrollbar_widget = self['scoped_scroller']

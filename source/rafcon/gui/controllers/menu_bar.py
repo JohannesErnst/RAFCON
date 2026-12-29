@@ -37,6 +37,7 @@ from rafcon.gui.helpers.events import connect_key_press
 from rafcon.gui.models.abstract_state import AbstractStateModel
 from rafcon.gui.runtime_config import global_runtime_config
 from rafcon.gui.utils import constants
+from rafcon.gui.utils.gtk_utils import pack_start_child
 from rafcon.gui.utils.dialog import RAFCONButtonDialog, run_dialog
 from rafcon.gui.utils.outdated_libraries import confirm_start_despite_outdated_libraries
 from rafcon.gui.views.preferences_window import PreferencesWindowView
@@ -79,14 +80,17 @@ class MenuBarController(ExtendedController):
         # of the monitoring plugin
         self.state_machine_execution_engine = sm_execution_engine
         self.full_screen_flag = False
-        self.full_screen_window = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+        self.full_screen_window = Gtk.Window()
         self.sm_notebook = self.main_window_view.state_machines_editor['notebook']
-        self.full_screen_window.add_accel_group(self.shortcut_manager.accel_group)
-        self.main_window_view.right_bar_window.get_parent_widget().add_accel_group(self.shortcut_manager.accel_group)
-        self.main_window_view.left_bar_window.get_parent_widget().add_accel_group(self.shortcut_manager.accel_group)
-        self.main_window_view.console_window.get_parent_widget().add_accel_group(self.shortcut_manager.accel_group)
+        for window in (self.full_screen_window, self.main_window_view.right_bar_window.get_parent_widget(),
+                       self.main_window_view.left_bar_window.get_parent_widget(),
+                       self.main_window_view.console_window.get_parent_widget()):
+            self.shortcut_manager.add_window(window)
 
     def destroy(self):
+        self.unregister_view()
+        for item in self.view.sub_menu_open_recently:
+            self.view.sub_menu_open_recently.remove(item)
         super(MenuBarController, self).destroy()
         self.full_screen_window.destroy()
 
@@ -118,8 +122,8 @@ class MenuBarController(ExtendedController):
         show_aborted_preempted = global_runtime_config.get_config_value("SHOW_ABORTED_PREEMPTED", False)
         view["show_aborted_preempted"].set_active(show_aborted_preempted)
 
-        view["expert_view"].hide()
-        view["grid"].hide()
+        view["expert_view"].set_visible(False)
+        view["grid"].set_visible(False)
 
         # use dedicated function to connect the buttons to be able to access the handler id later on
         self.connect_button_to_function('new', 'activate', self.on_new_activate)
@@ -171,7 +175,7 @@ class MenuBarController(ExtendedController):
         self.connect_button_to_function('backward_step', 'activate', self.on_backward_step_activate)
         self.connect_button_to_function('about', 'activate', self.on_about_activate)
         connect_key_press(self.full_screen_window, self.on_escape_key_press_event_leave_full_screen)
-        self.view['menu_edit'].connect('select', self.check_edit_menu_items_status)
+        self.connect_signal(self.view['menu_edit'], 'select', self.check_edit_menu_items_status)
         self.registered_view = True
         self._update_recently_opened_state_machines()
         # do not move next line - here to show warning in GUI debug console
@@ -231,7 +235,6 @@ class MenuBarController(ExtendedController):
             menu_item = gui_helper_label.create_menu_item(label_string, button_image, sm_open_function)
             self.view.sub_menu_open_recently.append(menu_item)
 
-        self.view.sub_menu_open_recently.show_all()
 
     def on_toggle_full_screen_mode(self, *args, **kwargs):
             self.view["full_screen"].set_active(False if self.view["full_screen"].get_active() else True)
@@ -249,7 +252,7 @@ class MenuBarController(ExtendedController):
         return True
 
     def on_escape_key_press_event_leave_full_screen(self, widget, event):
-        if event.key_name == "Escape" and 'fullscreen' in self.full_screen_window.get_window().get_state().value_nicks:
+        if event.key_name == "Escape" and self.full_screen_window.is_fullscreen():
             self.view["full_screen"].set_active(False)
             return True
 
@@ -262,38 +265,41 @@ class MenuBarController(ExtendedController):
         self.sm_notebook.set_show_tabs(False)
 
         # Hide obsolete widgets of VBox
-        self.main_window_view['graphical_editor_label_event_box'].hide()
+        self.main_window_view['graphical_editor_label_event_box'].set_visible(False)
         if not global_gui_config.get_config_value("FULLSCREEN_SHOW_TOOLBAR", True):
-            self.main_window_view['graphical_editor_toolbar'].hide()
-        self.main_window_view['console_return_button'].hide()
+            self.main_window_view['graphical_editor_toolbar'].set_visible(False)
+        self.main_window_view['console_return_button'].set_visible(False)
 
         # Move whole VBox into fullscreen window
-        self.main_window_view['central_v_pane'].remove(self.main_window_view['central_vbox'])
-        self.full_screen_window.add(self.main_window_view['central_vbox'])
+        self.main_window_view['central_v_pane'].set_start_child(None)
+        self.full_screen_window.set_child(self.main_window_view['central_vbox'])
 
         # Show fullscreen window undecorated in same screen as main window
-        position = self.main_window_view.get_parent_widget().get_position()
-        self.full_screen_window.show()
-        self.full_screen_window.move(position[0], position[1])
+        surface = self.main_window_view.get_parent_widget().get_surface()
+        monitor = surface.get_display().get_monitor_at_surface(surface) if surface else None
         self.full_screen_window.set_decorated(False)
-        self.full_screen_window.fullscreen()
-        self.main_window_view.get_parent_widget().iconify()
+        if monitor:
+            self.full_screen_window.fullscreen_on_monitor(monitor)
+        else:
+            self.full_screen_window.fullscreen()
+        self.full_screen_window.present()
+        self.main_window_view.get_parent_widget().minimize()
 
     def on_full_screen_deactivate(self):
         # Move whole VBox back into main window
-        self.full_screen_window.remove(self.main_window_view['central_vbox'])
-        self.main_window_view['central_v_pane'].pack1(self.main_window_view['central_vbox'], True, False)
+        self.full_screen_window.set_child(None)
+        pack_start_child(self.main_window_view['central_v_pane'], self.main_window_view['central_vbox'])
 
         self.sm_notebook.set_show_tabs(True)
 
         # Show elements of VBox again
-        self.main_window_view['graphical_editor_label_event_box'].show()
-        self.main_window_view['graphical_editor_toolbar'].show()
-        if not self.main_window_view['central_v_pane'].get_child2():
-            self.main_window_view['console_return_button'].show()
+        self.main_window_view['graphical_editor_label_event_box'].set_visible(True)
+        self.main_window_view['graphical_editor_toolbar'].set_visible(True)
+        if not self.main_window_view['central_v_pane'].get_end_child():
+            self.main_window_view['console_return_button'].set_visible(True)
 
         self.main_window_view.get_parent_widget().present()
-        self.full_screen_window.hide()
+        self.full_screen_window.set_visible(False)
 
     def connect_button_to_function(self, view_index, button_state, function):
         """
@@ -504,6 +510,11 @@ class MenuBarController(ExtendedController):
         if not avoid_shutdown:
             self.on_destroy(None)
 
+    def on_close_request(self, window):
+        """Called when the main window is to be closed by the window manager or its close button"""
+        self.on_quit_activate(window)
+        return True  # the window is destroyed together with the main window controller
+
     def on_delete_event(self, widget, event, data=None, force=False):
         logger.debug("Delete event received")
 
@@ -522,7 +533,7 @@ class MenuBarController(ExtendedController):
         self.shortcut_manager.update_shortcuts()
         for item_name, shortcuts in global_gui_config.get_config_value('SHORTCUTS', {}).items():
             if shortcuts and item_name in self.view.buttons:
-                self.view.set_menu_item_accelerator(item_name, shortcuts[0], remove_old=True)
+                self.view.set_menu_item_accelerator(item_name, shortcuts[0])
         self.create_logger_warning_if_shortcuts_are_overwritten_by_menu_bar()
 
     def on_delete_check_sm_modified(self):

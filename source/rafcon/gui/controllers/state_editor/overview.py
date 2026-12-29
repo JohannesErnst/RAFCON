@@ -33,6 +33,7 @@ from rafcon.gui.controllers.utils.extended_controller import ExtendedController
 import rafcon.gui.helpers.state_machine as gui_helper_state_machine
 import rafcon.gui.singleton as gui_singletons
 from rafcon.gui.helpers.events import connect_focus_out, connect_key_press
+from rafcon.gui.utils.gtk_utils import remove_from_parent
 from rafcon.gui.models.signals import MetaSignalMsg
 from rafcon.gui.models import AbstractStateModel, LibraryStateModel
 from rafcon.gui.views.state_editor.overview import StateOverviewView
@@ -89,9 +90,7 @@ class StateOverviewController(ExtendedController):
         l_store = Gtk.ListStore(GObject.TYPE_STRING)
         combo = Gtk.ComboBoxText()
         combo.set_name("state_type_combo")
-        Gtk.Widget.set_focus_on_click(combo, True)
         combo.set_model(l_store)
-        combo.show_all()
         self.view['properties_widget'].attach(combo, 1, 3, 1, 1)
         combo.set_hexpand(True)
 
@@ -123,8 +122,8 @@ class StateOverviewController(ExtendedController):
         has_no_start_state_state_types = [BarrierConcurrencyState, PreemptiveConcurrencyState]
         if not self.with_is_start_state_check_box or isinstance(self.model.state, DeciderState) or \
                 self.model.state.is_root_state or type(self.model.parent.state) in has_no_start_state_state_types:
-            view['is_start_state_checkbutton'].destroy()
-            self.view['properties_widget'].child_set_property(combo, "width", 2)
+            remove_from_parent(view['is_start_state_checkbutton'])
+            self.view['properties_widget'].get_layout_manager().get_layout_child(combo).set_column_span(2)
         else:
             view['is_start_state_checkbutton'].set_active(bool(self.model.is_start))
             view['is_start_state_checkbutton'].connect('toggled', self.on_toggle_is_start_state)

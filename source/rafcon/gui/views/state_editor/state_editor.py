@@ -19,6 +19,7 @@ from rafcon.gui import glade
 import rafcon.gui.helpers.label as gui_helper_label
 from rafcon.gui.config import global_gui_config
 from rafcon.gui.utils import constants
+from rafcon.gui.utils.gtk_utils import insert_page, set_margin
 from rafcon.gui.views.state_editor.data_flows import StateDataFlowsEditorView
 from rafcon.gui.views.state_editor.description_editor import DescriptionEditorView
 from rafcon.gui.views.state_editor.input_port_list import InputPortsListView
@@ -60,17 +61,17 @@ class StateEditorView(View):
         self.description_view = DescriptionEditorView()
         self.semantic_data_view = SemanticDataEditorView()
 
-        self['properties_viewport'].add(self.properties_view.get_parent_widget())
-        self['input_ports_scroller'].add(self.inputs_view.get_parent_widget())
-        self['output_ports_scroller'].add(self.outputs_view.get_parent_widget())
-        self['scoped_variables_scroller'].add(self.scopes_view.get_parent_widget())
-        self['outcomes_viewport'].add(self.outcomes_view.get_parent_widget())
-        self['source_viewport'].add(self.source_view.get_parent_widget())
-        self['transitions_viewport'].add(self.transitions_view.get_parent_widget())
-        self['data_flows_viewport'].add(self.data_flows_view.get_parent_widget())
-        self['linkage_overview_viewport'].add(self.linkage_overview.get_parent_widget())
-        self['description_viewport'].add(self.description_view.get_parent_widget())
-        self['semantic_data_viewport'].add(self.semantic_data_view.get_parent_widget())
+        self['properties_viewport'].set_child(self.properties_view.get_parent_widget())
+        self['input_ports_scroller'].set_child(self.inputs_view.get_parent_widget())
+        self['output_ports_scroller'].set_child(self.outputs_view.get_parent_widget())
+        self['scoped_variables_scroller'].set_child(self.scopes_view.get_parent_widget())
+        self['outcomes_viewport'].set_child(self.outcomes_view.get_parent_widget())
+        self['source_viewport'].set_child(self.source_view.get_parent_widget())
+        self['transitions_viewport'].set_child(self.transitions_view.get_parent_widget())
+        self['data_flows_viewport'].set_child(self.data_flows_view.get_parent_widget())
+        self['linkage_overview_viewport'].set_child(self.linkage_overview.get_parent_widget())
+        self['description_viewport'].set_child(self.description_view.get_parent_widget())
+        self['semantic_data_viewport'].set_child(self.semantic_data_view.get_parent_widget())
 
         self.inputs_view.scrollbar_widget = self['input_ports_scroller']
         self.outputs_view.scrollbar_widget = self['output_ports_scroller']
@@ -88,12 +89,12 @@ class StateEditorView(View):
         self['main_notebook_1'].set_current_page(self['main_notebook_1'].page_num(self.page_dict["Source"]))
         self['main_notebook_2'].set_current_page(self['main_notebook_2'].page_num(self.page_dict["Description"]))
 
-        self['add_input_port_button'].set_border_width(constants.BUTTON_BORDER_WIDTH)
-        self['remove_input_port_button'].set_border_width(constants.BUTTON_BORDER_WIDTH)
-        self['add_output_port_button'].set_border_width(constants.BUTTON_BORDER_WIDTH)
-        self['remove_output_port_button'].set_border_width(constants.BUTTON_BORDER_WIDTH)
-        self['add_scoped_variable_button'].set_border_width(constants.BUTTON_BORDER_WIDTH)
-        self['remove_scoped_variable_button'].set_border_width(constants.BUTTON_BORDER_WIDTH)
+        set_margin(self['add_input_port_button'], constants.BUTTON_BORDER_WIDTH)
+        set_margin(self['remove_input_port_button'], constants.BUTTON_BORDER_WIDTH)
+        set_margin(self['add_output_port_button'], constants.BUTTON_BORDER_WIDTH)
+        set_margin(self['remove_output_port_button'], constants.BUTTON_BORDER_WIDTH)
+        set_margin(self['add_scoped_variable_button'], constants.BUTTON_BORDER_WIDTH)
+        set_margin(self['remove_scoped_variable_button'], constants.BUTTON_BORDER_WIDTH)
 
         self._scoped_tab_page_number = None
         self._scoped_var_page = None
@@ -139,13 +140,14 @@ class StateEditorView(View):
         self['data_vpaned'].set_position(300)
 
     def insert_source_tab(self):
-        self['main_notebook_1'].insert_page(self._source_page, self._source_page_tab_label, self._source_tab_page_number)
+        insert_page(self['main_notebook_1'], self._source_page, self._source_page_tab_label,
+                    self._source_tab_page_number)
         self['main_notebook_1'].set_tab_reorderable(self._source_page, True)
         self['main_notebook_1'].set_tab_detachable(self._source_page, True)
 
     def insert_scoped_variables_tab(self):
-        self['ports_notebook'].insert_page(self._scoped_var_page, self._scoped_var_page_tab_label,
-                                           self._scoped_tab_page_number)
+        insert_page(self['ports_notebook'], self._scoped_var_page, self._scoped_var_page_tab_label,
+                    self._scoped_tab_page_number)
         self['ports_notebook'].set_tab_reorderable(self._scoped_var_page, True)
         self['ports_notebook'].set_tab_detachable(self._scoped_var_page, True)
 

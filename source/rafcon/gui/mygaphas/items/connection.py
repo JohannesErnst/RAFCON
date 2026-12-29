@@ -60,22 +60,22 @@ class ConnectionPlaceholderView(ConnectionView):
 
 
 class TransitionPlaceholderView(ConnectionPlaceholderView):
-    def __init__(self, hierarchy_level):
-        super(TransitionPlaceholderView, self).__init__(hierarchy_level)
+    def __init__(self, canvas, hierarchy_level):
+        super(TransitionPlaceholderView, self).__init__(canvas, hierarchy_level)
         self._line_color = gap_draw_helper.get_col_rgba(gui_config.gtk_colors['TRANSITION_LINE'])
         self._arrow_color = gap_draw_helper.get_col_rgba(gui_config.gtk_colors['LABEL'])
 
 
 class DataFlowPlaceholderView(ConnectionPlaceholderView):
-    def __init__(self, hierarchy_level):
-        super(DataFlowPlaceholderView, self).__init__(hierarchy_level)
+    def __init__(self, canvas, hierarchy_level):
+        super(DataFlowPlaceholderView, self).__init__(canvas, hierarchy_level)
         self._line_color = gap_draw_helper.get_col_rgba(gui_config.gtk_colors['DATA_LINE'])
         self._arrow_color = gap_draw_helper.get_col_rgba(gui_config.gtk_colors['DATA_PORT'])
 
 
 class TransitionView(ConnectionView):
-    def __init__(self, transition_m, hierarchy_level):
-        super(TransitionView, self).__init__(hierarchy_level)
+    def __init__(self, canvas, transition_m, hierarchy_level):
+        super(TransitionView, self).__init__(canvas, hierarchy_level)
         self._transition_m = None
         self.model = transition_m
         self._line_color = None
@@ -124,8 +124,8 @@ class TransitionView(ConnectionView):
 
 
 class DataFlowView(ConnectionView):
-    def __init__(self, data_flow_m, hierarchy_level):
-        super(DataFlowView, self).__init__(hierarchy_level)
+    def __init__(self, canvas, data_flow_m, hierarchy_level):
+        super(DataFlowView, self).__init__(canvas, hierarchy_level)
         self._data_flow_m = None
         self.model = data_flow_m
         self._line_color = None
@@ -149,10 +149,10 @@ class DataFlowView(ConnectionView):
         if self.model.core_element and self.show_connection:
             if context.selected:
                 self._line_color = gap_draw_helper.get_col_rgba(gui_config.gtk_colors['DATA_LINE_SELECTED'])
-                self._bring_to_front()
             else:
                 self._line_color = gap_draw_helper.get_col_rgba(gui_config.gtk_colors['DATA_LINE'])
-                self._bring_to_back()
+            if not context.draw_all:
+                self._bring_to_front() if context.selected else self._bring_to_back()
             super(DataFlowView, self).draw(context)
 
     def _bring_to_front(self):
@@ -160,7 +160,7 @@ class DataFlowView(ConnectionView):
         Reorder this item to the top of its node items (highest z-order).
             
         NOTE: canvas.reparent() cannot be used here because it only works if the parent
-        changes (gaphas 2.1 limitation).
+        changes.
         Instead, we add the data flow at the end of the list to be painted on top.
         """
         nodes = self.canvas._tree._nodes
@@ -178,7 +178,6 @@ class DataFlowView(ConnectionView):
             nodes.remove(self)
             nodes.append(self)
 
-            self.canvas._dirty_index = True
             self.canvas.request_update(self)
 
     def _bring_to_back(self):
@@ -193,5 +192,4 @@ class DataFlowView(ConnectionView):
             nodes.insert(self._prev_node_index, self)
             self._prev_node_index = None
 
-            self.canvas._dirty_index = True
             self.canvas.request_update(self)

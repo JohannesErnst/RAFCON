@@ -32,7 +32,7 @@ class TransitionSegment(LineSegment):
     def __init__(self, item, view):
         if item:
             self._item = ref(item)
-        if view:
+        if view is not None:
             self._view = ref(view)
 
     @property
@@ -46,6 +46,10 @@ class TransitionSegment(LineSegment):
         if self._view:
             return self._view()
         return None
+
+    @property
+    def model(self):
+        return self.view.canvas
 
     def split(self, pos):
         item = self.item

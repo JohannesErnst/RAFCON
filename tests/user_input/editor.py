@@ -63,7 +63,7 @@ class Editor:
         :return: Whether the root state is still there after an update, as the size of the editor may change at first
         """
         item = self.canvas.get_view_for_model(self.model.root_state)
-        matrix = self.view._matrix
+        matrix = self.view.matrix
 
         def get_area():
             """Get the center and the height of the root state and of the editor"""
@@ -77,7 +77,6 @@ class Editor:
             matrix.scale(0.7 * editor[2] / state[2], 0.7 * editor[2] / state[2])
             state, editor = get_area()
             matrix.translate((editor[0] - state[0]) / matrix[0], (editor[1] - state[1]) / matrix[3])
-            self.view.request_update((), self.canvas.get_all_items())
         self.gui(show)
         self.update()
         state, editor = self.gui(get_area)

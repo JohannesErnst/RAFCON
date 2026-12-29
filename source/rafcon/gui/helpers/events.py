@@ -70,12 +70,51 @@ class MouseEvent(_InputEvent):
         return cls(button, x, y, _get_values(event.get_state())[0],
                    event.get_event_type() == Gdk.EventType.DOUBLE_BUTTON_PRESS)
 
+    @property
+    def is_left_button_pressed(self):
+        return bool(self.state & Gdk.ModifierType.BUTTON1_MASK)
+
+    @property
+    def is_middle_button_pressed(self):
+        return bool(self.state & Gdk.ModifierType.BUTTON2_MASK)
+
     def is_click(self, button):
         """Whether the given button was pressed once"""
         return self.button == button and not self.is_double_click
 
     def is_double_click_of(self, button):
         return self.button == button and self.is_double_click
+
+
+class ScrollEvent(_InputEvent):
+    """The mouse wheel was turned
+
+    :ivar float x: Horizontal position of the mouse in the widget
+    :ivar float y: Vertical position of the mouse in the widget
+    :ivar int dx: Number of steps to the right, negative for steps to the left
+    :ivar int dy: Number of steps down, negative for steps up
+    :ivar Gdk.ModifierType state: The modifier keys and mouse buttons, which were pressed before
+    """
+
+    STEPS = {
+        Gdk.ScrollDirection.LEFT: (-1, 0),
+        Gdk.ScrollDirection.RIGHT: (1, 0),
+        Gdk.ScrollDirection.UP: (0, -1),
+        Gdk.ScrollDirection.DOWN: (0, 1)
+    }
+
+    def __init__(self, x, y, dx, dy, state):
+        super(ScrollEvent, self).__init__(state)
+        self.x = x
+        self.y = y
+        self.dx = dx
+        self.dy = dy
+
+    @classmethod
+    def from_gdk_event(cls, event):
+        x, y = _get_values(event.get_coords())
+        dx, dy = cls.STEPS.get(_get_values(event.get_scroll_direction())[0], (0, 0))
+        return cls(x, y, dx, dy, _get_values(event.get_state())[0])
 
 
 class KeyEvent(_InputEvent):
@@ -116,6 +155,10 @@ def connect_mouse_release(widget, callback, *args):
 
 def connect_mouse_motion(widget, callback, *args):
     return _connect(widget, "motion-notify-event", MouseEvent, callback, args)
+
+
+def connect_scroll(widget, callback, *args):
+    return _connect(widget, "scroll-event", ScrollEvent, callback, args)
 
 
 def connect_key_press(widget, callback, *args):

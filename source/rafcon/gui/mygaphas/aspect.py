@@ -11,12 +11,13 @@
 # Mahmoud Akl <mahmoud.akl@dlr.de>
 # Sebastian Brunner <sebastian.brunner@dlr.de>
 
+from collections import namedtuple
 from functools import singledispatch
 from gaphas.geometry import distance_line_point, distance_rectangle_point
-from gaphas.segment import Segment
-from gaphas.aspect import HandleFinder, ItemHandleFinder, HandleSelection, ItemHandleSelection, ItemHandleInMotion, \
-    HandleInMotion, Connector, ConnectionSink
+from gaphas.handlemove import HandleMove, ItemHandleMove
+from gaphas.item import Element
 
+from rafcon.gui.mygaphas.segment import Segment
 from rafcon.gui.mygaphas.utils import gap_helper
 from rafcon.gui.mygaphas.utils.gap_draw_helper import get_side_length_of_resize_handle
 from rafcon.gui.mygaphas.items.connection import ConnectionView, TransitionView, DataFlowView, \
@@ -26,12 +27,79 @@ from rafcon.gui.mygaphas.items.ports import IncomeView, OutcomeView, InputPortVi
     ScopedVariablePortView
 
 
-@HandleInMotion.register(ConnectionView)
-class ConnectionHandleInMotion(ItemHandleInMotion):
+# Cursors for the handles in the corners of an element, in the order of the handles
+CORNER_CURSORS = ("nw-resize", "ne-resize", "se-resize", "sw-resize")
+
+# Target of a connection: a state and one of its ports. The port is None, if there is no suitable port at the position.
+ConnectionSink = namedtuple("ConnectionSink", ["item", "port"])
+
+
+class ItemHandleFinder(object):
+    """Deals with the task of finding handles."""
+
+    def __init__(self, item, view):
+        self.item = item
+        self.view = view
+
+    def get_handle_at_point(self, pos):
+        return self.view.get_handle_at_point(pos)
+
+
+HandleFinder = singledispatch(ItemHandleFinder)
+
+
+class ItemHandleSelection(object):
+    """Deal with selection of the handle."""
+
+    def __init__(self, item, handle, view):
+        self.item = item
+        self.handle = handle
+        self.view = view
+
+    def select(self):
+        pass
+
+    def unselect(self):
+        pass
+
+
+HandleSelection = singledispatch(ItemHandleSelection)
+
+
+@HandleSelection.register(Element)
+class ElementHandleSelection(ItemHandleSelection):
+    """Shows the direction, in which the size of the element can be changed"""
+
+    def select(self):
+        index = self.item.handles().index(self.handle)
+        if index < len(CORNER_CURSORS):
+            self.view.set_cursor(CORNER_CURSORS[index])
+
+    def unselect(self):
+        from rafcon.gui.mygaphas.view import DEFAULT_CURSOR
+        self.view.set_cursor(DEFAULT_CURSOR)
+
+
+@HandleMove.register(ConnectionView)
+class ConnectionHandleInMotion(ItemHandleMove):
     """
     Move a handle (role is applied to the handle).
-    This class replaces the default one in order to adjust the snap distance in move()
+    This class replaces the default one in order to adjust the snap distance in move(). It only moves the handle, the
+    tools take care of the connection.
     """
+
+    def move(self, pos):
+        """Move the handle to the position or to a port close to it
+
+        :return: The target at this position or None
+        """
+        self.handle.pos = self.view.get_matrix_v2i(self.item).transform_point(*pos)
+        sink = self.glue(pos)
+        self.view.canvas.request_update(self.item)
+        return sink
+
+    def stop_move(self, pos):
+        pass
 
     def _exclude_port(self, port):
         return False
@@ -59,24 +127,19 @@ class ConnectionHandleInMotion(ItemHandleInMotion):
         if port is not None:
             assert state_v is not None
 
-            connector = Connector(self.item, self.handle)
-            sink = ConnectionSink(state_v, port)
-
-            if connector.allow(sink):
-                # transform coordinates from view space to the item space and
-                # update position of item's handle
-                v2i = view.get_matrix_v2i(item).transform_point
-                handle.pos = v2i(*glue_pos)
-                return sink
-        state_l = view.get_state_at_point(pos, distance=distance)
-        state_v = state_l
+            # transform coordinates from view space to the item space and
+            # update position of item's handle
+            v2i = view.get_matrix_v2i(item).transform_point
+            handle.pos = v2i(*glue_pos)
+            return ConnectionSink(state_v, port)
+        state_v = view.get_state_at_point(pos, distance=distance)
         if state_v is not None:
             return ConnectionSink(state_v, None)
         return None
 
 
-@HandleInMotion.register(TransitionView)
-@HandleInMotion.register(TransitionPlaceholderView)
+@HandleMove.register(TransitionView)
+@HandleMove.register(TransitionPlaceholderView)
 class TransitionHandleInMotion(ConnectionHandleInMotion):
 
     def _exclude_port(self, port):
@@ -85,8 +148,8 @@ class TransitionHandleInMotion(ConnectionHandleInMotion):
             return True
 
 
-@HandleInMotion.register(DataFlowView)
-@HandleInMotion.register(DataFlowPlaceholderView)
+@HandleMove.register(DataFlowView)
+@HandleMove.register(DataFlowPlaceholderView)
 class DataFlowHandleInMotion(ConnectionHandleInMotion):
 
     def _exclude_port(self, port):
@@ -167,11 +230,12 @@ class SegmentHandleFinder(ItemHandleFinder):
 
             max_distance = connection_v.line_width / 2.
 
-            distance_from_segment, _ = distance_line_point(from_handle.pos, from_handle_waypoint.pos, cur_pos)
+            distance_from_segment, _ = distance_line_point(from_handle.pos.tuple(), from_handle_waypoint.pos.tuple(),
+                                                           cur_pos)
             if distance_from_segment < max_distance:
                 return connection_v, from_handle
 
-            distance_to_segment, _ = distance_line_point(to_handle.pos, to_handle_waypoint.pos, cur_pos)
+            distance_to_segment, _ = distance_line_point(to_handle.pos.tuple(), to_handle_waypoint.pos.tuple(), cur_pos)
             if distance_to_segment < max_distance:
                 return connection_v, to_handle
 
@@ -216,20 +280,20 @@ class SegmentHandleSelection(ItemHandleSelection):
 
         before = handles[handle_index - 1]
         after = handles[handle_index + 1]
-        d, p = distance_line_point(before.pos, after.pos, handle.pos)
+        d, p = distance_line_point(before.pos.tuple(), after.pos.tuple(), handle.pos.tuple())
 
         # Checks how far the waypoint is from an imaginary line connecting the previous and next way/end point
         # If it is close, the two segments are merged to one
         merge_distance = item.line_width * 4
         if d < merge_distance:
-            assert len(self.view.canvas.solver._marked_cons) == 0
+            assert not self.view.canvas.solver.needs_solving
             Segment(item, self.view).merge_segment(segment)
             # update meta data of waypoints
             if isinstance(item, ConnectionView):
                 gap_helper.update_meta_data_for_connection_waypoints(self.view.graphical_editor, item, None)
 
         if handle:
-            item.request_update()
+            self.view.canvas.request_update(item)
 
 
 class ItemPaintHovered(object):
@@ -241,7 +305,7 @@ class ItemPaintHovered(object):
         self.item = item
         self.view = view
 
-    def paint(self, context, selected):
+    def paint(self, cairo_context, selected):
         pass
 
 

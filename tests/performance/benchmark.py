@@ -225,12 +225,13 @@ def benchmark_zoom(depth, number_of_children):
     view, canvas = editor.view.editor, editor.canvas
 
     def update():
-        view.request_update((), canvas.get_all_items())
+        if hasattr(view, "_canvas"):  # gaphas 2 does not update by itself after the zoom has changed
+            view.request_update((), canvas.get_all_items())
         while Gtk.events_pending():
             Gtk.main_iteration()
 
     def zoom(factor, x, y):
-        matrix = view._matrix
+        matrix = view._matrix  # the public attribute does not exist in gaphas 2
         offset_x, offset_y = (matrix[4] - x) / matrix[0], (matrix[5] - y) / matrix[3]
         matrix.translate(-offset_x, -offset_y)
         matrix.scale(factor, factor)

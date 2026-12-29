@@ -10,7 +10,7 @@
 # Sebastian Brunner <sebastian.brunner@dlr.de>
 
 from math import sqrt
-from gaphas.connector import PointPort
+from gaphas.port import PointPort
 
 
 class RectanglePointPort(PointPort):

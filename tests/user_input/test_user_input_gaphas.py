@@ -32,8 +32,8 @@ def get_screen_position_of_south_east_handle(sm_model, sm_notebook_page, graphic
     # print state_view_for_root_state.handles()[SE].pos.y
 
     # self.view.get_matrix_i2v(self).transform_distance(width, height)
-    from gaphas.view import View
-    assert isinstance(state_view_for_root_state.view, View)
+    from gaphas.view import GtkView
+    assert isinstance(state_view_for_root_state.view, GtkView)
 
     v2i = state_view_for_root_state.view.get_matrix_v2i(state_view_for_root_state)
     i2v = state_view_for_root_state.view.get_matrix_i2v(state_view_for_root_state)

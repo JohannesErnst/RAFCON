@@ -16,12 +16,12 @@ from gi.repository import GObject
 
 from rafcon.design_patterns.mvc.view import View
 
-from gaphas import painter
+from gaphas.painter import PainterChain
 
 from rafcon.gui.mygaphas.view import ExtendedGtkView
 from rafcon.gui.mygaphas.tools import HoverItemTool, ConnectionCreationTool, ConnectionModificationTool, \
     MoveItemTool, MultiSelectionTool, RightClickTool, MoveHandleTool, ZoomTool, PanTool, ToolChain
-from rafcon.gui.mygaphas.painter import HoveredItemPainter
+from rafcon.gui.mygaphas.painter import ItemPainter, HoveredItemPainter, FocusedItemPainter, ToolPainter
 
 from rafcon.utils import log
 
@@ -53,11 +53,11 @@ class GraphicalEditorView(View, GObject.GObject):
             append(MoveItemTool()). \
             append(MultiSelectionTool()). \
             append(RightClickTool())
-        self.editor.painter = painter.PainterChain(). \
-            append(painter.ItemPainter()). \
-            append(HoveredItemPainter()). \
-            append(painter.FocusedItemPainter()). \
-            append(painter.ToolPainter())
+        self.editor.painter = PainterChain(). \
+            append(ItemPainter(self.editor)). \
+            append(HoveredItemPainter(self.editor)). \
+            append(FocusedItemPainter(self.editor)). \
+            append(ToolPainter(self.editor))
         self.scroller.add(self.editor)
         self.v_box.pack_end(self.scroller, True, True, 0)
 

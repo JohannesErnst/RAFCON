@@ -17,7 +17,6 @@ import cairo
 from gi.repository.Pango import SCALE, FontDescription
 from gi.repository import PangoCairo
 
-from gaphas.painter import CairoBoundingBoxContext
 
 from rafcon.gui.config import global_gui_config as gui_config
 from rafcon.gui.utils import constants
@@ -106,8 +105,6 @@ def draw_port_label(context, port, transparency, fill, label_position, show_addi
     """
     c = context
     cairo_context = c
-    if isinstance(c, CairoBoundingBoxContext):
-        cairo_context = c._cairo
 
     if hasattr(port, 'parent') and hasattr(port.parent, 'view'):
         zoom = port.parent.view.get_zoom_factor()

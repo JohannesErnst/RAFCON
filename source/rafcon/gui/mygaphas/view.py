@@ -13,39 +13,210 @@
 
 from contextlib import contextmanager
 from weakref import ref
+
+from gi.repository import Gdk, GObject, Gtk
+from gaphas.geometry import distance_point_point_fast, rectangle_contains
+from gaphas.item import Element, Line
+from gaphas.view import GtkView
+from gaphas.view.scrolling import Scrolling
+
 from rafcon.design_patterns.observer.observer import Observer
 
-from gaphas.view import GtkView
-from gaphas.item import Element
-
+from rafcon.gui.helpers import events
 from rafcon.gui.mygaphas.items.state import StateView
+from rafcon.gui.mygaphas.painter import BoundingBoxPainter
 from rafcon.gui.mygaphas.utils.cache.value_cache import ValueCache
+
+DEFAULT_CURSOR = Gdk.CursorType.LEFT_PTR
 
 
 class ExtendedGtkView(GtkView, Observer):
+    """Widget showing a canvas
+
+    The selection and the focus are those of the state machine model. The attributes for the selection, the focus and
+    the hovered item are the same as those of `gaphas.selection.Selection`, which is not used here.
+    """
+
+    __gsignals__ = {
+        "hover-changed": (GObject.SignalFlags.RUN_LAST, None, (GObject.TYPE_PYOBJECT,)),
+        "focus-changed": (GObject.SignalFlags.RUN_LAST, None, (GObject.TYPE_PYOBJECT,)),
+        "selection-changed": (GObject.SignalFlags.RUN_LAST, None, (GObject.TYPE_PYOBJECT,)),
+    }
 
     hovered_handle = None
-    _selection = None
+    _selection_m = None
     _widget_pos = None
 
     def __init__(self, graphical_editor_v, state_machine_m, *args):
+        self._tool = None
+        self._hovered_item = None
+        self._is_scrolling = False
         GtkView.__init__(self, *args)
         Observer.__init__(self)
-        self._selection = state_machine_m.selection
+        # With smooth scrolling, GTK 3 ignores the first step of the mouse wheel after the mouse has entered the widget
+        self.set_events(self.get_events() & ~Gdk.EventMask.SMOOTH_SCROLL_MASK)
+        self._scrolling = Scrolling(self._on_scrolled)
+        self.bounding_box_painter = BoundingBoxPainter(self)
+        self._selection_m = state_machine_m.selection
         self.value_cache = ValueCache()
-        self.observe_model(self._selection)
+        self.observe_model(self._selection_m)
         self.observe_model(state_machine_m.root_state)
         self._graphical_editor = ref(graphical_editor_v)
 
+        for connect, method_name in ((events.connect_mouse_press, "on_button_press"),
+                                     (events.connect_mouse_release, "on_button_release"),
+                                     (events.connect_mouse_motion, "on_motion_notify"),
+                                     (events.connect_scroll, "on_scroll")):
+            connect(self, self._on_event, method_name)
+
     def prepare_destruction(self):
         """Get rid of circular references"""
-        self.relieve_model(self._selection)
-        self._selection = None
+        self.relieve_model(self._selection_m)
+        self._selection_m = None
         self.observable_to_methods.clear()
 
     @property
     def graphical_editor(self):
         return self._graphical_editor()
+
+    @property
+    def canvas(self):
+        """The canvas shown by the view, called model in gaphas"""
+        return self.model
+
+    @canvas.setter
+    def canvas(self, canvas):
+        self.model = canvas
+
+    @property
+    def tool(self):
+        """The tool, which gets all mouse events"""
+        return self._tool
+
+    @tool.setter
+    def tool(self, tool):
+        self._tool = tool
+        tool.set_view(self)
+
+    def _on_event(self, widget, event, method_name):
+        return bool(self._tool and self._tool.handle(method_name, event))
+
+    def set_cursor(self, cursor):
+        """Set the mouse cursor
+
+        :param cursor: The type of the cursor or its name
+        """
+        window = self.get_window()
+        if not window:
+            return
+        create_cursor = Gdk.Cursor.new_from_name if isinstance(cursor, str) else Gdk.Cursor.new_for_display
+        window.set_cursor(create_cursor(self.get_display(), cursor))
+
+    # update
+
+    def request_update(self, items, removed_items=()):
+        """Update items as soon as possible
+
+        A change of the position or the zoom of the view does not need an update of the items.
+        """
+        for item in removed_items:
+            if item in self._qtree:
+                self._qtree.remove(item)
+            if item is self._hovered_item:
+                self._hovered_item = None
+        for item in items:
+            self.canvas.request_update(item)
+        if removed_items:
+            self.update_back_buffer()
+
+    def update_items(self, items):
+        """Called by the canvas after it has updated the items"""
+        self.update_bounding_box(items)
+        self.update_back_buffer()
+
+    def update_bounding_box(self, items):
+        """Calculate the bounding boxes of the items in the coordinate system of the canvas"""
+        if not items:
+            return
+        bounding_boxes = [(item, self._bounding_box_painter.get_bounding_box(item)) for item in items]
+        # Resizing the tree is slow, therefore do it only once
+        x0 = min(x for _, (x, _, _, _) in bounding_boxes)
+        y0 = min(y for _, (_, y, _, _) in bounding_boxes)
+        x1 = max(x + width for _, (x, _, width, _) in bounding_boxes)
+        y1 = max(y + height for _, (_, y, _, height) in bounding_boxes)
+        bounds = x0, y0, x1 - x0, y1 - y0
+        if not rectangle_contains(bounds, self._qtree.bounds):
+            self._qtree.resize(bounds)
+        for item, bounding_box in bounding_boxes:
+            self._qtree.add(item, bounding_box)
+        self.update_scrolling()
+
+    def queue_draw_item(self, *items):
+        """Draw the items again
+
+        :param items: Items that are to be redrawn, including ports
+        """
+        self.update_back_buffer()
+
+    def queue_draw_area(self, x, y, width, height):
+        self.update_back_buffer()
+
+    def zoom(self, factor):
+        self._matrix.scale(factor, factor)
+        self.update_scroll_limits()
+
+    def update_scroll_limits(self):
+        """Adapt the scroll bars to the size of the canvas and of the view
+
+        `update_scrolling` does this later. The view can only be scrolled correctly afterwards.
+        """
+        self._scrolling.update_adjustments(self.get_allocated_width(), self.get_allocated_height(), self.bounding_box)
+
+    def _on_scrolled(self, matrix):
+        self._is_scrolling = True
+        self._matrix *= matrix
+        self._is_scrolling = False
+
+    def on_matrix_update(self, matrix, old_matrix_values):
+        if not self._is_scrolling:
+            self.update_scrolling()
+        self.update_back_buffer()
+
+    def do_unrealize(self):
+        # gaphas would not update the items any more, but they are also needed without a visible editor
+        self._back_buffer = None
+        Gtk.DrawingArea.do_unrealize(self)
+
+    # items at a position
+
+    def get_handle_at_point(self, pos, distance=6):
+        """Find the handle at a position
+
+        :param pos: Position in the coordinate system of the view
+        :param distance: Maximum distance in pixels
+        :return: The item and its handle or (None, None)
+        """
+        def find(item):
+            v2i = self.get_matrix_v2i(item)
+            max_distance = distance_point_point_fast(v2i.transform_distance(0, distance))
+            x, y = v2i.transform_point(*pos)
+            for handle in item.handles():
+                handle_x, handle_y = handle.pos.tuple()
+                if handle.movable and abs(handle_x - x) < max_distance and abs(handle_y - y) < max_distance:
+                    return handle
+
+        # The focused and the hovered item take precedence
+        preferred_items = [item for item in (self.focused_item, self.hovered_item) if isinstance(item, (Element, Line))]
+        for item in preferred_items + self._get_items_around(pos, distance):
+            handle = find(item)
+            if handle:
+                return item, handle
+        return None, None
+
+    def _get_items_around(self, pos, distance):
+        """Get the items with a bounding box close to the position, the uppermost first"""
+        rectangle = (pos[0] - distance, pos[1] - distance, distance * 2, distance * 2)
+        return list(self.get_items_in_rectangle(rectangle))[::-1]
 
     def get_port_at_point(self, vpos, distance=10, exclude=None, exclude_port_fun=None):
         """
@@ -68,8 +239,6 @@ class ExtendedGtkView(GtkView, Observer):
          exclude
             Set of items to ignore.
         """
-        # Method had to be inherited, as the base method has a bug:
-        # It misses the statement max_dist = d
         v2i = self.get_matrix_v2i
         vx, vy = vpos
 
@@ -78,9 +247,7 @@ class ExtendedGtkView(GtkView, Observer):
         glue_pos = None
         item = None
 
-        rect = (vx - distance, vy - distance, distance * 2, distance * 2)
-        items = self.get_items_in_rectangle(rect, reverse=True)
-        for i in items:
+        for i in self._get_items_around(vpos, distance):
             if exclude and i in exclude:
                 continue
             for p in i.ports():
@@ -106,10 +273,7 @@ class ExtendedGtkView(GtkView, Observer):
         return item, port, glue_pos
 
     def get_state_at_point(self, vpos, distance=10):
-        vx, vy = vpos
-        rect = (vx - distance, vy - distance, distance * 2, distance * 2)
-        items = self.get_items_in_rectangle(rect, reverse=True)
-        for item in items:
+        for item in self._get_items_around(vpos, distance):
             if isinstance(item, StateView):
                 return item
         return None
@@ -123,38 +287,21 @@ class ExtendedGtkView(GtkView, Observer):
         """
         return self._matrix[0]
 
-    def queue_draw_item(self, *items):
-        """Extends the base class method to allow Ports to be passed as item
-
-        :param items: Items that are to be redrawn
-        """
-        gaphas_items = []
-        for item in items:
-            if isinstance(item, Element):
-                gaphas_items.append(item)
-            else:
-                try:
-                    gaphas_items.append(item.parent)
-                except AttributeError:
-                    pass
-        super(ExtendedGtkView, self).queue_draw_item(*gaphas_items)
-
     def get_items_at_point(self, pos, selected=True, distance=0):
         """ Return the items located at ``pos`` (x, y).
 
          :param bool selected: if False returns first non-selected item
          :param float distance: Maximum distance to be considered as "at point" (in viewport pixel)
         """
-        items = self._qtree.find_intersect((pos[0] - distance, pos[1] - distance, 2 * distance, 2 * distance))
         filtered_items = []
-        for item in self._canvas.sort(items, reverse=True):
+        for item in self._get_items_around(pos, distance):
             if not selected and item in self.selected_items:
                 continue  # skip selected items
 
             v2i = self.get_matrix_v2i(item)
             i2v = self.get_matrix_i2v(item)
             ix, iy = v2i.transform_point(*pos)
-            distance_i = item.point((ix, iy))
+            distance_i = item.point(ix, iy)
             distance_v = i2v.transform_distance(distance_i, 0)[0]
             if distance_v <= distance:
                 filtered_items.append(item)
@@ -175,11 +322,11 @@ class ExtendedGtkView(GtkView, Observer):
 
     @contextmanager
     def _suppress_selection_events(self):
-        self.relieve_model(self._selection)
+        self.relieve_model(self._selection_m)
         try:
             yield
         finally:
-            self.observe_model(self._selection)
+            self.observe_model(self._selection_m)
 
     def select_item(self, items):
         """ Select an items. This adds `items` to the set of selected items. """
@@ -191,8 +338,8 @@ class ExtendedGtkView(GtkView, Observer):
         with self._suppress_selection_events():
             for item in items:
                 self.queue_draw_item(item)
-                if item is not None and item.model not in self._selection:
-                    self._selection.add(item.model)
+                if item is not None and item.model not in self._selection_m:
+                    self._selection_m.add(item.model)
                     selection_changed = True
         if selection_changed:
             self.emit('selection-changed', self._get_selected_items())
@@ -200,22 +347,22 @@ class ExtendedGtkView(GtkView, Observer):
     def unselect_item(self, item):
         """ Unselect an item. """
         self.queue_draw_item(item)
-        if item.model in self._selection:
+        if item.model in self._selection_m:
             with self._suppress_selection_events():
-                self._selection.remove(item.model)
+                self._selection_m.remove(item.model)
             self.emit('selection-changed', self._get_selected_items())
 
     def unselect_all(self):
         """ Clearing the selected_item also clears the focused_item. """
         items = self._get_selected_items()
         with self._suppress_selection_events():
-            self._selection.clear()
+            self._selection_m.clear()
         self.queue_draw_item(*items)
         self.emit('selection-changed', self._get_selected_items())
 
     def _get_selected_items(self):
         """ Return an Item (e.g. StateView) for each model (e.g. StateModel) in the current selection """
-        return set(self.canvas.get_view_for_model(model) for model in self._selection)
+        return set(self.canvas.get_view_for_model(model) for model in self._selection_m)
 
     def handle_new_selection(self, items):
         """ Determines the selection
@@ -229,7 +376,7 @@ class ExtendedGtkView(GtkView, Observer):
         elif not hasattr(items, "__iter__"):
             items = (items,)
         models = set(item.model for item in items)
-        self._selection.handle_new_selection(models)
+        self._selection_m.handle_new_selection(models)
 
     selected_items = property(_get_selected_items, select_item, unselect_all, "Items selected by the view")
 
@@ -242,7 +389,7 @@ class ExtendedGtkView(GtkView, Observer):
 
     def _get_focused_item(self):
         """ Returns the currently focused item """
-        focused_model = self._selection.focus
+        focused_model = self._selection_m.focus
         if not focused_model:
             return None
         return self.canvas.get_view_for_model(focused_model)
@@ -252,21 +399,32 @@ class ExtendedGtkView(GtkView, Observer):
         if not item:
             return self._del_focused_item()
 
-        if item.model is not self._selection.focus:
-            self.queue_draw_item(self._focused_item, item)
-            self._selection.focus = item.model
+        if item.model is not self._selection_m.focus:
+            self.queue_draw_item(item)
+            self._selection_m.focus = item.model
             self.emit('focus-changed', item)
 
     def _del_focused_item(self):
         """ Clears the focus """
-        del self._selection.focus
+        del self._selection_m.focus
 
     focused_item = property(_get_focused_item, _set_focused_item, _del_focused_item,
                             "The item with focus (receives key events a.o.)")
 
+    @property
+    def hovered_item(self):
+        """The item directly under the mouse pointer"""
+        return self._hovered_item
+
+    @hovered_item.setter
+    def hovered_item(self, item):
+        if item is not self._hovered_item:
+            self._hovered_item = item
+            self.queue_draw_item(item)
+            self.emit('hover-changed', item)
+
     def do_configure_event(self, event):
-        if hasattr(self, "_back_buffer"):
-            GtkView.do_configure_event(self, event)
+        GtkView.do_configure_event(self, event)
 
         # Keep position of state machine fixed within the window, also when size of left sidebar changes
         window = self.get_toplevel()
@@ -276,6 +434,4 @@ class ExtendedGtkView(GtkView, Observer):
                 delta_pos = new_widget_pos[0] - self._widget_pos[0], new_widget_pos[1] - self._widget_pos[1]
 
                 self._matrix.translate(-delta_pos[0] / self._matrix[0], -delta_pos[1] / self._matrix[3])
-                # Make sure everything's updated
-                self.request_update((), self._canvas.get_all_items())
             self._widget_pos = new_widget_pos

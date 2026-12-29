@@ -10,17 +10,83 @@
 # Matthias Buettner <matthias.buettner@dlr.de>
 # Sebastian Brunner <sebastian.brunner@dlr.de>
 
-from cairo import Matrix
+from dataclasses import dataclass
+
+import cairo
+from gaphas.guide import GuidePainter
+import gaphas.item
 
 from rafcon.gui.config import global_gui_config as gui_config
 from rafcon.gui.utils import constants
-
-import gaphas.painter
 
 from rafcon.gui.mygaphas.aspect import PaintHovered, ItemPaintHovered
 from rafcon.gui.mygaphas.items.connection import ConnectionView
 from rafcon.gui.mygaphas.items.state import StateView, NameView
 from rafcon.gui.mygaphas.utils.gap_draw_helper import get_col_rgba, get_side_length_of_resize_handle
+
+
+@dataclass(frozen=True)
+class DrawContext(gaphas.item.DrawContext):
+    """Context passed to the draw methods of the items
+
+    :ivar bool draw_all: Whether the bounding box is to be calculated. Items then draw everything contributing to it,
+      even if it is too small to be visible, and leave out everything else.
+    """
+    draw_all: bool = False
+
+
+class ItemPainter(object):
+    """Draws all items"""
+
+    def __init__(self, view):
+        self.view = view
+
+    def paint(self, items, cairo_context):
+        view = self.view
+        selected_items, focused_item, hovered_item = view.selected_items, view.focused_item, view.hovered_item
+        for item in items:
+            cairo_context.save()
+            try:
+                cairo_context.set_line_join(cairo.LINE_JOIN_ROUND)
+                cairo_context.transform(item.matrix_i2c.to_cairo())
+                item.draw(DrawContext(cairo_context, item in selected_items, item is focused_item,
+                                      item is hovered_item))
+            finally:
+                cairo_context.restore()
+
+
+class BoundingBoxPainter(object):
+    """Calculates the bounding boxes of the items"""
+
+    # Size of the item on the recorded surface. Cairo rounds all coordinates to 1/256, which is too much for states
+    # nested deeply in their original size.
+    RECORDED_SIZE = 1000.
+
+    def __init__(self, view):
+        self.view = view
+
+    def get_bounding_box(self, item):
+        """Get the bounding box of the item in the coordinate system of the canvas
+
+        :return: x, y, width, height
+        """
+        positions = [handle.pos.tuple() for handle in item.handles()]
+        x0, x1 = min(x for x, _ in positions), max(x for x, _ in positions)
+        y0, y1 = min(y for _, y in positions), max(y for _, y in positions)
+
+        scale = self.RECORDED_SIZE / (max(x1 - x0, y1 - y0) or 1.)
+        surface = cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, None)
+        cairo_context = cairo.Context(surface)
+        cairo_context.scale(scale, scale)
+        cairo_context.translate(-x0, -y0)
+        item.draw(DrawContext(cairo_context, item in self.view.selected_items, False, False, draw_all=True))
+        x, y, width, height = surface.ink_extents()
+        if width and height:
+            x0, x1 = min(x0, x0 + x / scale), max(x1, x0 + (x + width) / scale)
+            y0, y1 = min(y0, y0 + y / scale), max(y1, y0 + (y + height) / scale)
+
+        x, y = item.matrix_i2c.transform_point(x0, y0)
+        return (x, y) + item.matrix_i2c.transform_distance(x1 - x0, y1 - y0)
 
 
 class CornerHandlePainter(ItemPaintHovered):
@@ -60,44 +126,44 @@ class CornerHandlePainter(ItemPaintHovered):
             cairo.stroke()
         cairo.restore()
 
-    def _paint_guides(self, context):
+    def _paint_guides(self, cr):
         # Code copied from gaphas.guide.GuidePainter
         try:
             guides = self.view.guides
         except AttributeError:
             return
 
-        cr = context.cairo
         view = self.view
         allocation = view.get_allocation()
         w, h = allocation.width, allocation.height
 
         cr.save()
         try:
+            cr.identity_matrix()
             # a width of 1 is hardly visible when using dashed lines
             cr.set_line_width(2)
             cr.set_dash([4], 1)
             guide_color = gui_config.gtk_colors['GUIDE_COLOR']
             cr.set_source_rgba(*get_col_rgba(guide_color, 0.6))
-            for g in guides.vertical():
+            for g in guides.vertical:
                 cr.move_to(g, 0)
                 cr.line_to(g, h)
                 cr.stroke()
-            for g in guides.horizontal():
+            for g in guides.horizontal:
                 cr.move_to(0, g)
                 cr.line_to(w, g)
                 cr.stroke()
         finally:
             cr.restore()
 
-    def paint(self, context, selected):
+    def paint(self, cr, selected):
         if selected:
-            self._draw_handles(self.item, context.cairo)
+            self._draw_handles(self.item, cr)
         else:
             # Draw nice opaque handles when hovering a non-selected item:
-            self._draw_handles(self.item, context.cairo, opacity=.25)
+            self._draw_handles(self.item, cr, opacity=.25)
 
-        self._paint_guides(context)
+        self._paint_guides(cr)
 
 
 @PaintHovered.register(StateView)
@@ -130,10 +196,9 @@ class LineSegmentPainter(ItemPaintHovered):
     fill_color = gui_config.gtk_colors['TRANSITION_HANDLE_FILL']
     border_color = gui_config.gtk_colors['TRANSITION_HANDLE_BORDER']
 
-    def paint(self, context, selected):
+    def paint(self, cr, selected):
         view = self.view
         item = self.item
-        cr = context.cairo
         h = item.handles()
         side_length = get_side_length_of_resize_handle(self.view, item.parent) / 1.5
         for h1, h2 in zip(h[1:-2], h[2:-1]):
@@ -143,8 +208,7 @@ class LineSegmentPainter(ItemPaintHovered):
             cr.save()
             cr.set_line_width(self.view.get_zoom_factor() / 4.)
             cr.identity_matrix()
-            m = Matrix(*view.get_matrix_i2v(item))
-            cr.translate(*m.transform_point(cx, cy))
+            cr.translate(*view.get_matrix_i2v(item).transform_point(cx, cy))
             cr.rectangle(-side_length / 2., -side_length / 2., side_length, side_length)
             cr.set_source_rgba(*get_col_rgba(self.fill_color))
             cr.fill_preserve()
@@ -154,15 +218,38 @@ class LineSegmentPainter(ItemPaintHovered):
             cr.restore()
 
 
-class HoveredItemPainter(gaphas.painter.Painter):
+class HoveredItemPainter(object):
     """
     This painter allows for drawing on top off all other layers for the
     hovered item.
     """
 
-    def paint(self, context):
-        view = self.view
-        item = view.hovered_item
+    def __init__(self, view):
+        self.view = view
+
+    def paint(self, items, cairo_context):
+        item = self.view.hovered_item
         if item:
-            selected = item in view.selected_items
-            PaintHovered(item, view).paint(context, selected)
+            PaintHovered(item, self.view).paint(cairo_context, item in self.view.selected_items)
+
+
+class FocusedItemPainter(GuidePainter):
+    """Draws the guides, if an item has the focus"""
+
+    def paint(self, items, cairo_context):
+        if self.view.focused_item:
+            super(FocusedItemPainter, self).paint(items, cairo_context)
+
+
+class ToolPainter(object):
+    """Lets the current tool draw on top of all other layers"""
+
+    def __init__(self, view):
+        self.view = view
+
+    def paint(self, items, cairo_context):
+        if self.view.tool:
+            cairo_context.save()
+            cairo_context.identity_matrix()
+            self.view.tool.draw(cairo_context)
+            cairo_context.restore()

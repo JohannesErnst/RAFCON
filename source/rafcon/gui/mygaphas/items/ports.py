@@ -17,9 +17,7 @@ from weakref import ref
 from gi.repository.Pango import SCALE, FontDescription
 from gi.repository import PangoCairo
 
-from gaphas.state import observed
-from gaphas.connector import Handle
-from gaphas.painter import CairoBoundingBoxContext
+from gaphas.handle import Handle
 import cairo
 
 from rafcon.gui.utils import constants
@@ -93,7 +91,6 @@ class PortView(object):
         return self._side
 
     @side.setter
-    @observed
     def side(self, side):
         self._side = side
         self.direction = None
@@ -351,12 +348,8 @@ class PortView(object):
         self._last_label_size = label_size
 
         if context.draw_all:
-            from gaphas.geometry import Rectangle
-            view = self.parent.canvas.get_first_view()
-            abs_pos = view.get_matrix_i2v(self.parent).transform_point(*label_pos)
-            abs_pos1 = view.get_matrix_i2v(self.parent).transform_point(extents[2], extents[3])
-            bounds = Rectangle(abs_pos[0], abs_pos[1], x1=abs_pos1[0], y1=abs_pos1[1])
-            context.cairo._update_bounds(bounds)
+            context.cairo.rectangle(*label_pos, *label_size)
+            context.cairo.fill()
             return
 
         # The size information is used to update the caching parameters and retrieve an image with the correct size
@@ -767,8 +760,6 @@ class ScopedVariablePortView(PortView):
         """
         c = context
         cairo_context = c
-        if isinstance(c, CairoBoundingBoxContext):
-            cairo_context = c._cairo
 
         side_length = self.port_side_size
 

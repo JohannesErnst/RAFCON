@@ -14,12 +14,11 @@ from rafcon.utils import log
 
 logger = log.get_logger(__name__)
 
-from gaphas.constraint import Constraint
+from gaphas.position import Position
+from gaphas.solver import BaseConstraint
 
 from rafcon.gui.mygaphas.items.ports import PortView
 from rafcon.gui.mygaphas.utils.enums import SnappedSide
-
-from copy import deepcopy
 
 EPSILON = 1e-6
 
@@ -29,7 +28,7 @@ def _update(variable, value):
         variable.value = value
 
 
-class KeepRectangleWithinConstraint(Constraint):
+class KeepRectangleWithinConstraint(BaseConstraint):
     """Ensure that the children is within its parent
 
     Attributes:
@@ -111,7 +110,7 @@ class KeepRectangleWithinConstraint(Constraint):
             self.child.update_minimum_size_of_children()
 
 
-class KeepPointWithinConstraint(Constraint):
+class KeepPointWithinConstraint(BaseConstraint):
     """Ensure that the point is within its parent
 
     Attributes:
@@ -149,7 +148,7 @@ class KeepPointWithinConstraint(Constraint):
             _update(self.child[1], self.parent_se[1].value - margin)
 
 
-class KeepRelativePositionConstraint(Constraint):
+class KeepRelativePositionConstraint(BaseConstraint):
     def __init__(self, anchor, point):
         super(KeepRelativePositionConstraint, self).__init__(anchor[0], anchor[1], point[0], point[1])
 
@@ -164,7 +163,7 @@ class KeepRelativePositionConstraint(Constraint):
         _update(self.point.y, self._dy + self.anchor.y)
 
 
-class KeepPortDistanceConstraint(Constraint):
+class KeepPortDistanceConstraint(BaseConstraint):
     def __init__(self, anchor, point, port, distance_func, incoming):
         super(KeepPortDistanceConstraint, self).__init__(anchor[0], anchor[1], point[0], point[1])
         assert isinstance(port, PortView)
@@ -196,7 +195,7 @@ class KeepPortDistanceConstraint(Constraint):
             _update(self.point[1], self.anchor[1])
 
 
-class PortRectConstraint(Constraint):
+class PortRectConstraint(BaseConstraint):
     """
     Keeps ports on rectangular path along containing state
     :param rect: Rect (NWpos, SEpos) specifying the path to bind port to
@@ -209,7 +208,7 @@ class PortRectConstraint(Constraint):
 
         self._rect = rect
         self._point = point
-        self._initial_pos = deepcopy(point)
+        self._initial_pos = Position(*point.tuple())
         self._port = port
 
         self._distance_to_border = self._port.port_side_size / 2.
@@ -292,8 +291,8 @@ class PortRectConstraint(Constraint):
             self.set_nearest_border()
 
         # Update initial position for next reference
-        _update(self._initial_pos.x, deepcopy(px.value))
-        _update(self._initial_pos.y, deepcopy(py.value))
+        _update(self._initial_pos.x, px.value)
+        _update(self._initial_pos.y, py.value)
 
     def update_distance_to_border(self):
         self._distance_to_border = self._port.port_side_size / 2.
@@ -343,7 +342,7 @@ class PortRectConstraint(Constraint):
             _update(py, nw_y)
 
 
-class BorderWidthConstraint(Constraint):
+class BorderWidthConstraint(BaseConstraint):
     def __init__(self, north_west, south_east, border_width, factor):
         super(BorderWidthConstraint, self).__init__(north_west[0], north_west[1], south_east[0], south_east[1])
 

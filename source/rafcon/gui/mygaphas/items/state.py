@@ -20,10 +20,9 @@ from copy import copy
 import cairo
 
 from gaphas.item import Element, NW, NE, SW, SE
-from gaphas.connector import Position
-from gaphas.matrix import Matrix
+from gaphas.constraint import LessThanConstraint
+from gaphas.position import Position
 from gaphas.solver import Variable
-from gaphas.painter import CairoBoundingBoxContext
 
 from rafcon.core.states.state import StateExecutionStatus
 
@@ -60,8 +59,9 @@ class StateView(Element):
 
     _map_handles_port_v = {}
 
-    def __init__(self, state_m, size, background_color, hierarchy_level):
-        super(StateView, self).__init__(size[0], size[1])
+    def __init__(self, canvas, state_m, size, background_color, hierarchy_level):
+        super(StateView, self).__init__(canvas.connections, size[0], size[1])
+        self.canvas = canvas
         assert isinstance(state_m, AbstractStateModel)
         # Reapply size, as Gaphas sets default minimum size to 1, which is too large for highly nested states
         self.min_width = self.min_height = 0
@@ -69,8 +69,9 @@ class StateView(Element):
         self.height = size[1]
         self.background_color = background_color
 
-        self._c_min_w = self._constraints[0]
-        self._c_min_h = self._constraints[1]
+        self._minimum_size_constraints = [
+            connection.constraint for connection in canvas.connections.get_connections(item=self)
+            if isinstance(connection.constraint, LessThanConstraint)]
 
         self.is_root_state_of_library = state_m.state.is_root_state_of_library
 
@@ -96,7 +97,7 @@ class StateView(Element):
         self._border_width = Variable(min(self.width, self.height) / constants.BORDER_WIDTH_STATE_SIZE_FACTOR)
         border_width_constraint = BorderWidthConstraint(self._handles[NW].pos, self._handles[SE].pos,
                                                         self._border_width, constants.BORDER_WIDTH_STATE_SIZE_FACTOR)
-        self._constraints.append(border_width_constraint)
+        canvas.connections.add_constraint(self, border_width_constraint)
 
         # Initialize NameView
         name_meta = state_m.get_meta_data_editor()['name']
@@ -106,7 +107,7 @@ class StateView(Element):
             name_meta = state_m.set_meta_data_editor('name.size', (name_width, name_height))['name']
         name_size = name_meta['size']
 
-        self._name_view = NameView(state_m.state.name, name_size)
+        self._name_view = NameView(canvas, state_m.state.name, name_size)
 
         if not contains_geometric_info(name_meta['rel_pos']):
             name_meta['rel_pos'] = (self.border_width, self.border_width)
@@ -128,6 +129,7 @@ class StateView(Element):
         return self._view
 
     def setup_canvas(self):
+        """Called by the canvas after the state has been added to it"""
         canvas = self.canvas
         parent = self.parent
 
@@ -142,9 +144,6 @@ class StateView(Element):
         if parent is not None:
             assert isinstance(parent, StateView)
             self.add_keep_rect_within_constraint(canvas, parent, self)
-
-        # Registers local constraints
-        super(StateView, self).setup_canvas()
 
     def update_minimum_size(self):
         if not self.parent:
@@ -199,9 +198,6 @@ class StateView(Element):
             self.remove_scoped_variable(scoped_variable_port_v)
 
         self.remove_keep_rect_within_constraint_from_parent()
-        for constraint in self._constraints[:]:
-            self.canvas.solver.remove_constraint(constraint)
-            self._constraints.remove(constraint)
         self.canvas.remove(self)
 
     @staticmethod
@@ -240,7 +236,7 @@ class StateView(Element):
 
     @position.setter
     def position(self, pos):
-        self.matrix = Matrix(x0=pos[0], y0=pos[1])
+        self.matrix.set(x0=pos[0], y0=pos[1])
 
     @property
     def show_data_port_label(self):
@@ -337,10 +333,10 @@ class StateView(Element):
 
         state_nw_pos_x = state.handles()[NW].pos.x + border_width
         state_nw_pos_y = state.handles()[NW].pos.y + border_width
-        state_nw_pos = Position((state_nw_pos_x, state_nw_pos_y))
+        state_nw_pos = Position(state_nw_pos_x, state_nw_pos_y)
         state_se_pos_x = state.handles()[SE].pos.x - border_width
         state_se_pos_y = state.handles()[SE].pos.y - border_width
-        state_se_pos = Position((state_se_pos_x, state_se_pos_y))
+        state_se_pos = Position(state_se_pos_x, state_se_pos_y)
 
         return state_nw_pos, state_se_pos
 
@@ -479,8 +475,6 @@ class StateView(Element):
     def _draw_symbol(self, context, symbol, color, transparency=0.):
         c = context.cairo
         cairo_context = c
-        if isinstance(c, CairoBoundingBoxContext):
-            cairo_context = c._cairo
         width = self.width
         height = self.height
 
@@ -593,8 +587,8 @@ class StateView(Element):
         self._connect_to_port(port_v.port, connection_v, handle)
 
     def _connect_to_port(self, port, connection_v, handle):
-        c = port.constraint(self.canvas, connection_v, handle, self)
-        self.canvas.connect_item(connection_v, handle, self, port, c)
+        c = port.constraint(connection_v, handle, self)
+        self.canvas.connections.connect_item(connection_v, handle, self, port, c)
 
     def outcome_port(self, outcome_id):
         for outcome in self._outcomes:
@@ -883,17 +877,18 @@ class StateView(Element):
         # Now we can solve the KeepRectangleWithin constraints of this state without being called recursively
         # We also force the solving of the minimal size constraints
         if self.parent:
-            self.view.canvas.resolve_constraint((self.parent.keep_rect_constraints[self], self._c_min_w, self._c_min_h))
+            self.view.canvas.resolve_constraint([self.parent.keep_rect_constraints[self]] + self._minimum_size_constraints)
         else:
-            self.view.canvas.resolve_constraint((self._c_min_w, self._c_min_h))
+            self.view.canvas.resolve_constraint(self._minimum_size_constraints)
         new_size = (self.width, self.height)
         resize_state_v(self, old_size, new_size, paste)
 
 
 class NameView(Element):
 
-    def __init__(self, name, size):
-        super(NameView, self).__init__(size[0], size[1])
+    def __init__(self, canvas, name, size):
+        super(NameView, self).__init__(canvas.connections, size[0], size[1])
+        self.canvas = canvas
         # Reapply size, as Gaphas sets default minimum size to 1, which is too large for highly nested states
         self.min_width = self.min_height = 0
         self.width = size[0]
@@ -942,7 +937,7 @@ class NameView(Element):
 
     @position.setter
     def position(self, pos):
-        self.matrix = Matrix(x0=pos[0], y0=pos[1])
+        self.matrix.set(x0=pos[0], y0=pos[1])
 
     @property
     def view(self):
@@ -1023,8 +1018,6 @@ class NameView(Element):
                 c.stroke()
 
             cairo_context = c
-            if isinstance(c, CairoBoundingBoxContext):
-                cairo_context = c._cairo
 
             layout = PangoCairo.create_layout(cairo_context)
             layout.set_wrap(WrapMode.WORD)

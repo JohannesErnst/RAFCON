@@ -14,15 +14,14 @@
 # Rico Belder <rico.belder@dlr.de>
 # Sebastian Brunner <sebastian.brunner@dlr.de>
 
-from gi.repository import Gdk, GObject
-from gaphas.aspect import HandleFinder, InMotion
-from gaphas.item import NW, Item
-import gaphas.tool
+from gi.repository import Gdk
+from gaphas.item import NW, Element, Line
 
 from rafcon.gui.controllers.right_click_menu.state import StateRightClickMenuGaphas
 import rafcon.gui.helpers.state_machine as gui_helper_state_machine
-from rafcon.gui.helpers.events import MouseEvent
-from rafcon.gui.mygaphas.aspect import HandleInMotion
+from rafcon.gui.helpers.events import LEFT_BUTTON, MIDDLE_BUTTON, RIGHT_BUTTON
+from rafcon.gui.mygaphas.aspect import CORNER_CURSORS, HandleFinder, HandleSelection
+from rafcon.gui.mygaphas.guide import HandleMove, Move
 from rafcon.gui.mygaphas.items.connection import ConnectionView, TransitionPlaceholderView, DataFlowPlaceholderView, \
     TransitionView, DataFlowView
 from rafcon.gui.mygaphas.items.ports import InputPortView, PortView
@@ -36,33 +35,85 @@ from rafcon.gui.config import global_gui_config
 logger = log.get_logger(__name__)
 
 
-class ToolChain(gaphas.tool.ToolChain):
+class Tool(object):
+    """Base class of the tools, which handle the mouse events of the graphical editor
 
-    def handle(self, event):
+    The methods starting with `on_` get the events of `rafcon.gui.helpers.events`. They return True, if no other tool is
+    to handle the event.
+    """
+
+    def __init__(self, view=None):
+        self.view = view
+
+    def set_view(self, view):
+        self.view = view
+
+    def on_button_press(self, event):
+        return False
+
+    def on_button_release(self, event):
+        return False
+
+    def on_motion_notify(self, event):
+        return False
+
+    def on_scroll(self, event):
+        return False
+
+    def draw(self, cairo_context):
+        """Draw on top of the canvas while the tool is used, in the coordinate system of the view"""
+
+
+class ToolChain(Tool):
+    """Passes the events to several tools, until one of them has handled it
+
+    If a tool returns True on a button press event, only this tool gets the following motion and button release events.
+    """
+
+    def __init__(self, view=None):
+        super(ToolChain, self).__init__(view)
+        self._tools = []
+        self._grabbed_tool = None
+
+    def set_view(self, view):
+        super(ToolChain, self).set_view(view)
+        for tool in self._tools:
+            tool.set_view(view)
+
+    def append(self, tool):
+        self._tools.append(tool)
+        tool.set_view(self.view)
+        return self
+
+    def handle(self, method_name, event):
+        """Call the method for an event
+
+        :param str method_name: Name of the method, such as `on_button_press`
+        :param event: The event to be passed to the method
+        :return: Whether a tool has handled the event
         """
-        Handle the event by calling each tool until the event is handled
-        or grabbed.
-        If a tool is returning True on a button press event, the motion and
-        button release events are also passed to this
-        """
-        # Allow to handle a subset of events while having a grabbed tool (between a button press & release event)
-        suppressed_grabbed_tool = None
-        if event.type in (Gdk.EventType.SCROLL, Gdk.EventType.KEY_PRESS, Gdk.EventType.KEY_RELEASE):
-            suppressed_grabbed_tool = self._grabbed_tool
-            self._grabbed_tool = None
+        if method_name == "on_button_press" and event.is_double_click:
+            self._grabbed_tool = None  # the tools only know single clicks
+            return False
+        # The view can also be scrolled while the button is pressed
+        if self._grabbed_tool and method_name != "on_scroll":
+            tool = self._grabbed_tool
+            try:
+                return getattr(tool, method_name)(event)
+            finally:
+                if method_name == "on_button_release":
+                    self._grabbed_tool = None
+        for tool in self._tools:
+            if getattr(tool, method_name)(event):
+                if method_name == "on_button_press":
+                    self.view.grab_focus()
+                    self._grabbed_tool = tool
+                return True
+        return False
 
-        rt = super(ToolChain, self).handle(event)
-
-        if suppressed_grabbed_tool:
-            self._grabbed_tool = suppressed_grabbed_tool
-
-        return rt
-
-    def ungrab(self, tool):
-        """Fixes parental ungrab method for the case `tool` is None"""
-        if tool is None:
-            return
-        super(ToolChain, self).ungrab(tool)
+    def draw(self, cairo_context):
+        if self._grabbed_tool:
+            self._grabbed_tool.draw(cairo_context)
 
 
 class AutoscrollMixin:
@@ -74,8 +125,8 @@ class AutoscrollMixin:
     relies on the following attributes provided by the base classes:
 
     * ``self.view`` -- the GtkView object on which the tool operates on
-    * ``self._movable_items`` -- InMotion objects, which are set by the ItemTool
-    * ``self.motion_handle`` -- HandleInMotion object. which is set by the HandleTool
+    * ``self._movable_items`` -- Move objects, which are set by the MoveItemTool
+    * ``self.motion_handle`` -- HandleMove object, which is set by the MoveHandleTool
     
     Call ``self.__init_mixin__()`` in the tool`s ``__init__`` and
     ``self.handle_autoscroll(event.x, event.y)`` in the ``on_motion_notify`` event class
@@ -206,78 +257,135 @@ class AutoscrollMixin:
             self._scroll_tick_id = 0
 
 
-class PanTool(gaphas.tool.PanTool):
+# None of these keys may be pressed for panning
+PAN_MASK = Gdk.ModifierType.SHIFT_MASK | Gdk.ModifierType.MOD1_MASK | Gdk.ModifierType.CONTROL_MASK
+
+
+class PanTool(Tool):
+    """Moves the view by dragging with the middle mouse button or by scrolling"""
+
+    SPEED = 10  # px per step of the mouse wheel
+
     def __init__(self, view=None):
         super(PanTool, self).__init__(view)
         self.zoom_with_control = global_gui_config.get_config_value("ZOOM_WITH_CTRL", False)
+        self._last_position = 0, 0
+
+    def on_button_press(self, event):
+        if event.state & PAN_MASK or event.button != MIDDLE_BUTTON:
+            return False
+        self._last_position = event.x, event.y
+        return True
+
+    def on_button_release(self, event):
+        return True
+
+    def on_motion_notify(self, event):
+        if not event.is_middle_button_pressed:
+            return False
+        self._move_view(event.x - self._last_position[0], event.y - self._last_position[1])
+        self._last_position = event.x, event.y
+        return True
 
     def on_scroll(self, event):
-        ctrl_key_pressed = bool(event.get_state()[1] & Gdk.ModifierType.CONTROL_MASK)
-        if (self.zoom_with_control and ctrl_key_pressed) or \
-            (not self.zoom_with_control and not ctrl_key_pressed):
+        if self.zoom_with_control == event.is_control_pressed or event.state & PAN_MASK:
             return False
-        return super(PanTool, self).on_scroll(event)
+        self._move_view(-event.dx * self.SPEED, -event.dy * self.SPEED)
+        return True
+
+    def _move_view(self, dx, dy):
+        """Move the view by a distance in pixels"""
+        matrix = self.view.matrix
+        matrix.translate(dx / matrix[0], dy / matrix[3])
 
 
-class ZoomTool(gaphas.tool.ZoomTool):
+class ZoomTool(Tool):
+    """Changes the zoom by scrolling or by dragging up and down with Ctrl and the middle mouse button"""
+
+    STEP = 0.9
+    MIN_ZOOM = 0.0001
+    MAX_ZOOM = 100000
+    DRAG_DISTANCE = 20  # px to drag for one step
 
     def __init__(self, view=None):
         super(ZoomTool, self).__init__(view)
         self.zoom_with_control = global_gui_config.get_config_value("ZOOM_WITH_CTRL", False)
+        self._start_position = 0, 0
+        self._last_distance = 0
+
+    def on_button_press(self, event):
+        if event.button != MIDDLE_BUTTON or not self._is_drag_modifier_pressed(event):
+            return False
+        self._start_position = event.x, event.y
+        self._last_distance = 0
+        return True
+
+    def on_button_release(self, event):
+        self._last_distance = 0
+        return True
+
+    def on_motion_notify(self, event):
+        if not event.is_middle_button_pressed or not self._is_drag_modifier_pressed(event):
+            return False
+        distance = event.y - self._start_position[1]
+        if abs(distance - self._last_distance) > self.DRAG_DISTANCE:
+            self._zoom(self._start_position, self.STEP if distance > self._last_distance else 1. / self.STEP)
+            self._last_distance = distance
+        return True
 
     def on_scroll(self, event):
-        ctrl_key_pressed = bool(event.get_state()[1] & Gdk.ModifierType.CONTROL_MASK)
-        if (self.zoom_with_control and ctrl_key_pressed) or (not self.zoom_with_control and not ctrl_key_pressed):
-            view = self.view
-            event_coords = event.get_coords()[1:]
-            sx = view._matrix[0]
-            sy = view._matrix[3]
-            ox = (view._matrix[4] - event_coords[0]) / sx
-            oy = (view._matrix[5] - event_coords[1]) / sy
-            factor = 0.9
-            if event.get_scroll_direction()[1] == Gdk.ScrollDirection.UP:
-                factor = 1. / factor
-            
-            current_zoom = view._matrix[0]
-            new_zoom = current_zoom * factor
-            if new_zoom < 0.0001 or new_zoom > 100000:
-                return True
-            
-            view._matrix.translate(-ox, -oy)
-            view._matrix.scale(factor, factor)
-            view._matrix.translate(+ox, +oy)
-            # Make sure everything's updated
-            view.request_update((), view._canvas.get_all_items())
-            return True
+        if self.zoom_with_control != event.is_control_pressed:
+            return False
+        self._zoom((event.x, event.y), 1. / self.STEP if event.dy < 0 else self.STEP)
+        return True
+
+    @staticmethod
+    def _is_drag_modifier_pressed(event):
+        return event.state & PAN_MASK == Gdk.ModifierType.CONTROL_MASK
+
+    def _zoom(self, position, factor):
+        """Change the zoom, while the given position of the view stays the same"""
+        matrix = self.view.matrix
+        if not self.MIN_ZOOM <= matrix[0] * factor <= self.MAX_ZOOM:
+            return
+        offset_x, offset_y = (matrix[4] - position[0]) / matrix[0], (matrix[5] - position[1]) / matrix[3]
+        matrix.translate(-offset_x, -offset_y)
+        matrix.scale(factor, factor)
+        matrix.translate(offset_x, offset_y)
 
 
-class MoveItemTool(gaphas.tool.ItemTool, AutoscrollMixin):
+class MoveItemTool(Tool, AutoscrollMixin):
     """This class is responsible for moving states, names, connections, etc.
     """
 
     def __init__(self, view=None, buttons=(1,)):
-        super(MoveItemTool, self).__init__(view, buttons)
+        super(MoveItemTool, self).__init__(view)
         self.__init_mixin__()
+        self._buttons = buttons
+        self._movable_items = set()
         
         self._item = None
         self._move_name_v = False
         self._old_selection = None
 
+    def get_item(self):
+        return self.view.hovered_item
+
     def movable_items(self):
         """Filter selection
 
-        Filter items of selection that cannot be moved (i.e. are not instances of `Item`) and return the rest.
+        Filter items of selection that cannot be moved (i.e. ports) and return the rest.
         """
         view = self.view
 
         if self._move_name_v:
-            yield InMotion(self._item, view)
+            yield Move(self._item, view)
         else:
             selected_items = set(view.selected_items)
             for item in selected_items:
-                if not isinstance(item, Item):
+                if not isinstance(item, (Element, Line)):
                     continue
-                yield InMotion(item, view)
+                yield Move(item, view)
 
     def on_button_press(self, event):
         """Select items
@@ -286,10 +394,10 @@ class MoveItemTool(gaphas.tool.ItemTool, AutoscrollMixin):
 
         :param event: The button event
         """
-        if event.get_button()[1] not in self._buttons:
+        if event.button not in self._buttons:
             return False  # Only handle events for registered buttons (left mouse clicks)
 
-        if event.get_state()[1] & constants.RUBBERBAND_MODIFIER:
+        if event.state & constants.RUBBERBAND_MODIFIER:
             return False  # Mouse clicks with pressed shift key are handled in another tool
 
         # Special case: moving the NameView
@@ -299,7 +407,7 @@ class MoveItemTool(gaphas.tool.ItemTool, AutoscrollMixin):
         self._item = self.get_item()
         if isinstance(self._item, NameView):
             selected_items = self.view.selected_items
-            if event.get_state()[1] & Gdk.ModifierType.CONTROL_MASK and len(selected_items) == 1 and next(iter(selected_items)) is \
+            if event.is_control_pressed and len(selected_items) == 1 and next(iter(selected_items)) is \
                     self._item.parent:
                 self._move_name_v = True
             else:
@@ -326,7 +434,15 @@ class MoveItemTool(gaphas.tool.ItemTool, AutoscrollMixin):
         """
         self.handle_autoscroll(event.x, event.y)
 
-        return super().on_motion_notify(event)
+        if not event.is_left_button_pressed:
+            return False
+        if not self._movable_items:
+            self._movable_items = set(self.movable_items())
+            for inmotion in self._movable_items:
+                inmotion.start_move((event.x, event.y))
+        for inmotion in self._movable_items:
+            inmotion.move((event.x, event.y))
+        return True
 
     def on_button_release(self, event):
         """Write back changes
@@ -406,10 +522,15 @@ class MoveItemTool(gaphas.tool.ItemTool, AutoscrollMixin):
 
         self._move_name_v = False
         self._old_selection = None
-        return super(MoveItemTool, self).on_button_release(event)
+        if event.button not in self._buttons:
+            return False
+        for inmotion in self._movable_items:
+            inmotion.stop_move((event.x, event.y))
+        self._movable_items.clear()
+        return True
 
 
-class HoverItemTool(gaphas.tool.HoverTool):
+class HoverItemTool(Tool):
     def __init__(self, view=None):
         super(HoverItemTool, self).__init__(view)
         self._prev_hovered_item = None
@@ -513,9 +634,7 @@ class HoverItemTool(gaphas.tool.HoverTool):
         return items
 
     def on_motion_notify(self, event):
-        from gaphas.tool import HandleFinder
-        from gaphas.view import DEFAULT_CURSOR
-        from gaphas.aspect import ElementHandleSelection
+        from rafcon.gui.mygaphas.view import DEFAULT_CURSOR
 
         view = self.view
         hovered_items = view.get_items_at_point((event.x, event.y), distance=3)
@@ -531,23 +650,22 @@ class HoverItemTool(gaphas.tool.HoverTool):
         pos = event.x, event.y
 
         # Reset cursor
-        display = self.view.get_display()
-        self.view.get_window().set_cursor(Gdk.Cursor.new_for_display(display, DEFAULT_CURSOR))
+        view.set_cursor(DEFAULT_CURSOR)
 
         def handle_hover_of_port(hovered_handle):
             view.hovered_handle = hovered_handle
             port_v = state_v.get_port_for_handle(hovered_handle)
             view.queue_draw_area(*port_v.get_port_area(view))
-            if event.get_state()[1] & constants.MOVE_PORT_MODIFIER:
-                self.view.get_window().set_cursor(Gdk.Cursor.new_for_display(display, constants.MOVE_CURSOR))
+            if event.state & constants.MOVE_PORT_MODIFIER:
+                view.set_cursor(constants.MOVE_CURSOR)
             else:
-                self.view.get_window().set_cursor(Gdk.Cursor.new_for_display(display, constants.CREATION_CURSOR))
+                view.set_cursor(constants.CREATION_CURSOR)
 
         if isinstance(view.hovered_item, PortView):
-            if event.get_state()[1] & constants.MOVE_PORT_MODIFIER:
-                self.view.get_window().set_cursor(Gdk.Cursor.new_for_display(display, constants.MOVE_CURSOR))
+            if event.state & constants.MOVE_PORT_MODIFIER:
+                view.set_cursor(constants.MOVE_CURSOR)
             else:
-                self.view.get_window().set_cursor(Gdk.Cursor.new_for_display(display, constants.CREATION_CURSOR))
+                view.set_cursor(constants.CREATION_CURSOR)
 
         elif isinstance(view.hovered_item, StateView):
             distance = view.hovered_item.border_width / 2.
@@ -559,10 +677,9 @@ class HoverItemTool(gaphas.tool.HoverTool):
 
             # Hover over corner/resize handles => show with cursor
             elif hovered_handle and hovered_handle in state_v.corner_handles:
-                cursors = ElementHandleSelection.CURSORS
+                cursors = CORNER_CURSORS
                 index = state_v.handles().index(hovered_handle)
-                display = self.view.get_display()
-                self.view.get_window().set_cursor(Gdk.Cursor.new_from_name(display, cursors[index]))
+                view.set_cursor(cursors[index])
 
         # NameView should only be hovered, if its state is selected
         elif isinstance(view.hovered_item, NameView):
@@ -578,60 +695,96 @@ class HoverItemTool(gaphas.tool.HoverTool):
                 name_v, hovered_handle = HandleFinder(view.hovered_item, view).get_handle_at_point(pos)
                 # Hover over corner/resize handles => show with cursor
                 if name_v:
-                    cursors = ElementHandleSelection.CURSORS
+                    cursors = CORNER_CURSORS
                     index = name_v.handles().index(hovered_handle)
-                    display = self.view.get_display()
-                    self.view.get_window().set_cursor(Gdk.Cursor.new_from_name(display, cursors[index]))
+                    view.set_cursor(cursors[index])
 
         # Change mouse cursor to indicate option to move connection
         elif isinstance(view.hovered_item, ConnectionView):
             # If a handle is connection handle is hovered, show the move cursor
             item, handle = HandleFinder(view.hovered_item, view).get_handle_at_point(pos, split=False)
             if handle:
-                self.view.get_window().set_cursor(Gdk.Cursor.new_for_display(display, constants.MOVE_CURSOR))
+                view.set_cursor(constants.MOVE_CURSOR)
             # If no handle is hovered, indicate the option for selection with the selection cursor
             else:
-                self.view.get_window().set_cursor(Gdk.Cursor.new_for_display(display, constants.SELECT_CURSOR))
+                view.set_cursor(constants.SELECT_CURSOR)
 
         if isinstance(self.view.hovered_item, StateView):
             self._prev_hovered_item = self.view.hovered_item
 
 
-class MultiSelectionTool(gaphas.tool.RubberbandTool):
+class MultiSelectionTool(Tool):
+    """Selects all items in a rectangle"""
+
+    def __init__(self, view=None):
+        super(MultiSelectionTool, self).__init__(view)
+        self.x0, self.y0, self.x1, self.y1 = 0, 0, 0, 0
+
     def on_button_press(self, event):
-        if event.get_state()[1] & constants.RUBBERBAND_MODIFIER:
-            return super(MultiSelectionTool, self).on_button_press(event)
+        if event.state & constants.RUBBERBAND_MODIFIER:
+            self.x0, self.y0 = self.x1, self.y1 = event.x, event.y
+            return True
         return False
 
     def on_motion_notify(self, event):
-        if event.get_state()[1] & Gdk.EventMask.BUTTON_PRESS_MASK and event.get_state()[1] & \
-                constants.RUBBERBAND_MODIFIER:
-            view = self.view
-            self.queue_draw(view)
+        if event.is_left_button_pressed and event.state & constants.RUBBERBAND_MODIFIER:
             self.x1, self.y1 = event.x, event.y
-            self.queue_draw(view)
+            self.view.update_back_buffer()
             return True
+        return False
 
     def on_button_release(self, event):
         """Select or deselect rubber banded groups of items
 
          The selection of elements is prior and never items are selected or deselected at the same time.
          """
-        self.queue_draw(self.view)
-        x0, y0, x1, y1 = self.x0, self.y0, self.x1, self.y1
-        rectangle = (min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0))
-        selected_items = self.view.get_items_in_rectangle(rectangle, intersect=False)
+        self.view.update_back_buffer()
+        selected_items = self.view.get_items_in_rectangle(self._get_rectangle(), contain=True)
         self.view.handle_new_selection(selected_items)
 
         return True
 
+    def _get_rectangle(self):
+        x0, y0, x1, y1 = self.x0, self.y0, self.x1, self.y1
+        return min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0)
 
-class MoveHandleTool(gaphas.tool.HandleTool, AutoscrollMixin):
+    def draw(self, cairo_context):
+        cairo_context.rectangle(*self._get_rectangle())
+        cairo_context.set_source_rgba(0.9, 0.9, 0.9, 0.3)
+        cairo_context.fill_preserve()
+        cairo_context.set_line_width(2.0)
+        cairo_context.set_dash((7.0, 5.0), 0)
+        cairo_context.set_source_rgba(0.5, 0.5, 0.7, 0.7)
+        cairo_context.stroke()
+
+
+class HandleTool(Tool):
+    """Base class of the tools dragging a handle"""
+
+    def __init__(self, view=None):
+        super(HandleTool, self).__init__(view)
+        self.grabbed_handle = None
+        self.grabbed_item = None
+        self.motion_handle = None
+
+    def grab_handle(self, item, handle):
+        self.grabbed_item = item
+        self.grabbed_handle = handle
+        HandleSelection(item, handle, self.view).select()
+
+    def ungrab_handle(self):
+        item, handle = self.grabbed_item, self.grabbed_handle
+        self.grabbed_item = None
+        self.grabbed_handle = None
+        if handle:
+            HandleSelection(item, handle, self.view).unselect()
+
+
+class MoveHandleTool(HandleTool, AutoscrollMixin):
     """Tool to move handles around
 
-    Handles can be moved using click'n'drag. This is already implemented in the base class `HandleTool`. This class
-    extends the behaviour by requiring a modifier key to be pressed when moving ports. It also allows to change the
-    modifier key, which are defined in `rafcon.gui.utils.constants`.
+    Handles can be moved using click'n'drag. A modifier key must be pressed when moving ports. The modifier keys are
+    defined in `rafcon.gui.utils.constants`.
     """
     def __init__(self, view=None):
         super(MoveHandleTool, self).__init__(view)
@@ -644,7 +797,7 @@ class MoveHandleTool(gaphas.tool.HandleTool, AutoscrollMixin):
         If the (mouse) button is pressed on top of a Handle (item.Handle), that handle is grabbed and can be
         dragged around.
         """
-        if not event.get_button()[1] == 1:  # left mouse button
+        if event.button != LEFT_BUTTON:  # left mouse button
             return False
         view = self.view
 
@@ -660,7 +813,7 @@ class MoveHandleTool(gaphas.tool.HandleTool, AutoscrollMixin):
         # Only move ports when the MOVE_PORT_MODIFIER key is pressed
         if isinstance(item, (StateView, PortView)) and \
             handle in [port.handle for port in item.get_all_ports()] and \
-                not (event.get_state()[1] & constants.MOVE_PORT_MODIFIER):
+                not (event.state & constants.MOVE_PORT_MODIFIER):
             return False
 
         # Do not move from/to handles of connections (only their waypoints)
@@ -677,18 +830,22 @@ class MoveHandleTool(gaphas.tool.HandleTool, AutoscrollMixin):
             return True
 
     def on_motion_notify(self, event):
-        if not self.grabbed_handle or not event.get_state()[1] & Gdk.EventMask.BUTTON_PRESS_MASK:
+        if not self.grabbed_handle or not event.is_left_button_pressed:
             return
         item = self.grabbed_item
         resize_recursive = isinstance(item, StateView) and self.grabbed_handle in item.corner_handles and \
-                           event.get_state()[1] & constants.RECURSIVE_RESIZE_MODIFIER
+                           event.state & constants.RECURSIVE_RESIZE_MODIFIER
 
         if resize_recursive:
             old_size = (item.width, item.height)
 
         self.handle_autoscroll(event.x, event.y)
 
-        super(MoveHandleTool, self).on_motion_notify(event)
+        position = event.x, event.y
+        if not self.motion_handle:
+            self.motion_handle = HandleMove(item, self.grabbed_handle, self.view)
+            self.motion_handle.start_move(position)
+        self.motion_handle.move(position)
 
         if resize_recursive:
             item.resize_all_children(old_size)
@@ -723,10 +880,17 @@ class MoveHandleTool(gaphas.tool.HandleTool, AutoscrollMixin):
                     if corresponding_ports:  # should be exactly one
                         self.view.handle_new_selection(corresponding_ports[0])
 
-        super(MoveHandleTool, self).on_button_release(event)
+        item = self.grabbed_item
+        if self.motion_handle:
+            self.motion_handle.stop_move((event.x, event.y))
+            self.motion_handle = None
+        self.ungrab_handle()
+        if item:
+            self.view.canvas.request_update(item)
+        return True
 
 
-class ConnectionTool(gaphas.tool.ConnectHandleTool, AutoscrollMixin):
+class ConnectionTool(HandleTool, AutoscrollMixin):
 
     def __init__(self):
         super(ConnectionTool, self).__init__()
@@ -753,7 +917,7 @@ class ConnectionTool(gaphas.tool.ConnectHandleTool, AutoscrollMixin):
         item = self.grabbed_item
         handle = self.grabbed_handle
         pos = event.x, event.y
-        self.motion_handle = HandleInMotion(item, handle, self.view)
+        self.motion_handle = HandleMove(item, handle, self.view)
         self.motion_handle.GLUE_DISTANCE = self._parent_state_v.border_width
         self.motion_handle.start_move(pos)
 
@@ -764,9 +928,9 @@ class ConnectionTool(gaphas.tool.ConnectHandleTool, AutoscrollMixin):
         :rtype: rafcon.gui.mygaphas.items.connection.ConnectionPlaceholderView
         """
         if self._is_transition:
-            self._connection_v = TransitionPlaceholderView(self._parent_state_v.hierarchy_level)
+            self._connection_v = TransitionPlaceholderView(self.view.canvas, self._parent_state_v.hierarchy_level)
         else:
-            self._connection_v = DataFlowPlaceholderView(self._parent_state_v.hierarchy_level)
+            self._connection_v = DataFlowPlaceholderView(self.view.canvas, self._parent_state_v.hierarchy_level)
         self.view.canvas.add(self._connection_v, self._parent_state_v)
 
     def _handle_temporary_connection(self, old_sink, new_sink, of_target=True):
@@ -775,8 +939,8 @@ class ConnectionTool(gaphas.tool.ConnectHandleTool, AutoscrollMixin):
         If new_sink is set, the connection origin or target will be set to new_sink. The connection to old_sink is
         being removed.
 
-        :param gaphas.aspect.ConnectionSink old_sink: Old sink (if existing)
-        :param gaphas.aspect.ConnectionSink new_sink: New sink (if existing)
+        :param rafcon.gui.mygaphas.aspect.ConnectionSink old_sink: Old sink (if existing)
+        :param rafcon.gui.mygaphas.aspect.ConnectionSink new_sink: New sink (if existing)
         :param bool of_target: Whether the origin or target will be reconnected
         :return:
         """
@@ -844,7 +1008,7 @@ class ConnectionCreationTool(ConnectionTool):
         If the (mouse) button is pressed on top of a Handle (item.Handle), that handle is grabbed and can be
         dragged around.
         """
-        if not event.get_button()[1] == 1:  # left mouse button
+        if event.button != LEFT_BUTTON:  # left mouse button
             return False
         view = self.view
 
@@ -855,7 +1019,7 @@ class ConnectionCreationTool(ConnectionTool):
 
         # Connection handle must belong to a port and the MOVE_PORT_MODIFIER must not be pressed
         if not isinstance(item, StateView) or handle not in [port.handle for port in item.get_all_ports()] or (
-                    event.get_state()[1] & constants.MOVE_PORT_MODIFIER):
+                    event.state & constants.MOVE_PORT_MODIFIER):
             return False
 
         for port in item.get_all_ports():
@@ -873,7 +1037,7 @@ class ConnectionCreationTool(ConnectionTool):
         return True
 
     def on_motion_notify(self, event):
-        if not self._parent_state_v or not event.get_state()[1] & Gdk.EventMask.BUTTON_PRESS_MASK:
+        if not self._parent_state_v or not event.is_left_button_pressed:
             return False
 
         if not self._connection_v:
@@ -897,7 +1061,7 @@ class ConnectionCreationTool(ConnectionTool):
             self.view.canvas.update_now()
             if self._current_sink:
                 if self.motion_handle:
-                    self.motion_handle.stop_move()
+                    self.motion_handle.stop_move((event.x, event.y))
                 sink_model = self._current_sink.item.model
                 if self._current_sink.port is not None:
                     sink_port_v = self._current_sink.port.port_v
@@ -930,7 +1094,7 @@ class ConnectionModificationTool(ConnectionTool):
         If the (mouse) button is pressed on top of a Handle (item.Handle), that handle is grabbed and can be
         dragged around.
         """
-        if not event.get_button()[1] == 1:  # left mouse button
+        if event.button != LEFT_BUTTON:  # left mouse button
             return False
         view = self.view
 
@@ -954,13 +1118,13 @@ class ConnectionModificationTool(ConnectionTool):
         return True
 
     def on_motion_notify(self, event):
-        if not self._parent_state_v or not event.get_state()[1] & Gdk.EventMask.BUTTON_PRESS_MASK:
+        if not self._parent_state_v or not event.is_left_button_pressed:
             return False
 
         modify_target = self._end_handle is self._connection_v.to_handle()
 
         if not self.grabbed_handle:
-            self.view.canvas.disconnect_item(self._connection_v, self._end_handle)
+            self.view.canvas.connections.disconnect_item(self._connection_v, self._end_handle)
             self._disconnect_temporarily(self._start_port_v, target=modify_target)
             self.grab_handle(self._connection_v, self._end_handle)
             self._set_motion_handle(event)
@@ -985,7 +1149,7 @@ class ConnectionModificationTool(ConnectionTool):
         elif not self._current_sink.port:   # Try to create a port if it was released above a state
             self.view.canvas.update_now()
             if self.motion_handle:
-                    self.motion_handle.stop_move()
+                    self.motion_handle.stop_move((event.x, event.y))
             # Create new connection
             from_port_model = self._connection_v.from_port.model
             to_port_model = self._current_sink.item.model
@@ -1031,11 +1195,13 @@ class ConnectionModificationTool(ConnectionTool):
         self._redraw_port(self._start_port_v)
 
 
-class RightClickTool(gaphas.tool.ItemTool):
-    def __init__(self, view=None, buttons=(3,)):
-        super(RightClickTool, self).__init__(view, buttons)
+class RightClickTool(Tool):
+    def __init__(self, view=None, buttons=(RIGHT_BUTTON,)):
+        super(RightClickTool, self).__init__(view)
+        self._buttons = buttons
         # TODO correct destruction of the StateRightClickMenu-Controller
         self.sm_right_click_menu = StateRightClickMenuGaphas()
 
     def on_button_press(self, event):
-        self.sm_right_click_menu.mouse_click(None, MouseEvent.from_gdk_event(event))
+        self.sm_right_click_menu.mouse_click(None, event)
+        return False

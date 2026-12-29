@@ -25,8 +25,7 @@ from gi.repository import Gdk
 from gi.repository import GLib
 import time
 from functools import partial
-from gaphas.aspect import InMotion, ItemFinder
-from gaphas.item import Item
+from gaphas.item import Element, Line
 import math
 
 from rafcon.core.decorators import lock_state_machine
@@ -44,6 +43,7 @@ from rafcon.gui.models.library_state import LibraryStateModel
 from rafcon.gui.models.signals import MetaSignalMsg
 from rafcon.gui.models.state_machine import StateMachineModel
 from rafcon.gui.mygaphas.canvas import MyCanvas
+from rafcon.gui.mygaphas.guide import Move
 # noinspection PyUnresolvedReferences
 from rafcon.gui.mygaphas import guide
 from rafcon.gui.mygaphas.items.connection import DataFlowView, TransitionView
@@ -182,10 +182,10 @@ class GraphicalEditorController(ExtendedController):
             return
         state_v = self.canvas.get_view_for_model(parent_m.states[state_id_insert])
         pos_start = state_v.model.get_meta_data_editor()['rel_pos']
-        motion = InMotion(state_v, self.view.editor)
+        motion = Move(state_v, self.view.editor)
         motion.start_move(self.view.editor.get_matrix_i2v(state_v).transform_point(pos_start[0], pos_start[1]))
         motion.move((x, y))
-        motion.stop_move()
+        motion.stop_move((x, y))
         state_v.model.set_meta_data_editor('rel_pos', motion.item.position)
         self.canvas.wait_for_update(trigger_update=True)
         self._meta_data_changed(None, state_v.model, 'append_to_last_change', True)
@@ -200,7 +200,9 @@ class GraphicalEditorController(ExtendedController):
         :param y: Integer: y-position of mouse
         :param time:
         """
-        hovered_item = ItemFinder(self.view.editor).get_item_at_point((x, y))
+        hovered_item, _ = self.view.editor.get_handle_at_point((x, y))
+        if not hovered_item:
+            hovered_item = next(iter(self.view.editor.get_items_at_point((x, y))), None)
         if isinstance(hovered_item, NameView):
             hovered_item = hovered_item.parent
         if hovered_item is None:
@@ -294,7 +296,7 @@ class GraphicalEditorController(ExtendedController):
             return
         HORIZONTAL = 0
         VERTICAL = 1
-        if not isinstance(item, Item):
+        if not isinstance(item, (Element, Line)):
             state_v = item.parent
         elif not isinstance(item, StateView):
             state_v = self.canvas.get_parent(item)
@@ -384,7 +386,7 @@ class GraphicalEditorController(ExtendedController):
             else:
                 view.apply_meta_data()
 
-        self.canvas.request_update(view, matrix=True)
+        self.canvas.request_update(view)
         self.canvas.wait_for_update()
 
     @ExtendedController.observe("ongoing_complex_actions", after=True)
@@ -436,7 +438,7 @@ class GraphicalEditorController(ExtendedController):
             if method_name == 'state_execution_status':
                 state_v = self.canvas.get_view_for_model(model)
                 if state_v:  # Children of LibraryStates are not modeled, yet
-                    self.canvas.request_update(state_v, matrix=False)
+                    self.canvas.request_update(state_v)
             elif method_name == 'add_state':
                 new_state = arguments[1]
                 new_state_m = model.states[new_state.state_id]
@@ -469,7 +471,7 @@ class GraphicalEditorController(ExtendedController):
                     state_m = model
                     state_v = self.canvas.get_view_for_model(state_m)
                     transition_v.remove()
-                    self.canvas.request_update(state_v, matrix=False)
+                    self.canvas.request_update(state_v)
                     self.canvas.wait_for_update()
             elif method_name == 'transition_change':
                 transition_m = model
@@ -493,7 +495,7 @@ class GraphicalEditorController(ExtendedController):
                 if data_flow_v:
                     state_m = model
                     state_v = self.canvas.get_view_for_model(state_m)
-                    self.canvas.request_update(state_v, matrix=False)
+                    self.canvas.request_update(state_v)
                     data_flow_v.remove()
                     self.canvas.wait_for_update()
             elif method_name == 'data_flow_change':
@@ -511,7 +513,7 @@ class GraphicalEditorController(ExtendedController):
                 for outcome_m in state_m.outcomes:
                     if outcome_m.outcome.outcome_id == result:
                         state_v.add_outcome(outcome_m)
-                        self.canvas.request_update(state_v, matrix=False)
+                        self.canvas.request_update(state_v)
                         self.canvas.wait_for_update()
                         break
             elif method_name == 'remove_outcome':
@@ -523,7 +525,7 @@ class GraphicalEditorController(ExtendedController):
                     outcome_v = self.canvas.get_view_for_core_element(result)
                     if outcome_v:
                         state_v.remove_outcome(outcome_v)
-                        self.canvas.request_update(state_v, matrix=False)
+                        self.canvas.request_update(state_v)
                         self.canvas.wait_for_update()
 
             # ----------------------------------
@@ -535,7 +537,7 @@ class GraphicalEditorController(ExtendedController):
                 for input_data_port_m in state_m.input_data_ports:
                     if input_data_port_m.data_port.data_port_id == result:
                         state_v.add_input_port(input_data_port_m)
-                        self.canvas.request_update(state_v, matrix=False)
+                        self.canvas.request_update(state_v)
                         self.canvas.wait_for_update()
                         break
             elif method_name == 'add_output_data_port':
@@ -544,7 +546,7 @@ class GraphicalEditorController(ExtendedController):
                 for output_data_port_m in state_m.output_data_ports:
                     if output_data_port_m.data_port.data_port_id == result:
                         state_v.add_output_port(output_data_port_m)
-                        self.canvas.request_update(state_v, matrix=False)
+                        self.canvas.request_update(state_v)
                         self.canvas.wait_for_update()
                         break
             elif method_name == 'remove_input_data_port':
@@ -556,7 +558,7 @@ class GraphicalEditorController(ExtendedController):
                     input_port_v = self.canvas.get_view_for_core_element(result)
                     if input_port_v:
                         state_v.remove_input_port(input_port_v)
-                        self.canvas.request_update(state_v, matrix=False)
+                        self.canvas.request_update(state_v)
                         self.canvas.wait_for_update()
             elif method_name == 'remove_output_data_port':
                 state_m = model
@@ -567,7 +569,7 @@ class GraphicalEditorController(ExtendedController):
                     output_port_v = self.canvas.get_view_for_core_element(result)
                     if output_port_v:
                         state_v.remove_output_port(output_port_v)
-                        self.canvas.request_update(state_v, matrix=False)
+                        self.canvas.request_update(state_v)
                         self.canvas.wait_for_update()
             elif method_name in ['data_type', 'change_data_type']:
                 pass
@@ -583,7 +585,7 @@ class GraphicalEditorController(ExtendedController):
                 for scoped_variable_m in state_m.scoped_variables:
                     if scoped_variable_m.scoped_variable.data_port_id == result:
                         state_v.add_scoped_variable(scoped_variable_m)
-                        self.canvas.request_update(state_v, matrix=False)
+                        self.canvas.request_update(state_v)
                         self.canvas.wait_for_update()
                         break
             elif method_name == 'remove_scoped_variable':
@@ -595,7 +597,7 @@ class GraphicalEditorController(ExtendedController):
                     scoped_variable_v = self.canvas.get_view_for_core_element(result)
                     if scoped_variable_v:
                         state_v.remove_scoped_variable(scoped_variable_v)
-                        self.canvas.request_update(state_v, matrix=False)
+                        self.canvas.request_update(state_v)
                         self.canvas.wait_for_update()
 
             # ----------------------------------
@@ -611,9 +613,9 @@ class GraphicalEditorController(ExtendedController):
                 state_v = self.canvas.get_view_for_model(parent_model)
                 if parent_model is model:
                     state_v.name_view.name = arguments[1]
-                    self.canvas.request_update(state_v.name_view, matrix=False)
+                    self.canvas.request_update(state_v.name_view)
                 else:
-                    self.canvas.request_update(state_v, matrix=False)
+                    self.canvas.request_update(state_v)
                 self.canvas.wait_for_update()
             elif method_name == 'parent':
                 pass
@@ -802,7 +804,7 @@ class GraphicalEditorController(ExtendedController):
             if not state_m.meta_data_was_scaled:
                 gui_helper_meta_data.scale_library_ports_meta_data(state_m, gaphas_editor=True)
 
-        state_v = StateView(state_m, size, background_color, hierarchy_level)
+        state_v = StateView(self.canvas, state_m, size, background_color, hierarchy_level)
 
         # Draw state above data flows and NameView but beneath transitions
         num_data_flows = len(state_m.state.parent.data_flows) if isinstance(state_m.parent, ContainerStateModel) else 0
@@ -863,7 +865,7 @@ class GraphicalEditorController(ExtendedController):
         parent_state_v = self.canvas.get_view_for_model(parent_state_m)
 
         hierarchy_level = parent_state_v.hierarchy_level
-        transition_v = TransitionView(transition_m, hierarchy_level)
+        transition_v = TransitionView(self.canvas, transition_m, hierarchy_level)
 
         # Draw transition above all other state elements
         self.canvas.add(transition_v, parent_state_v, index=None)
@@ -884,7 +886,7 @@ class GraphicalEditorController(ExtendedController):
         parent_state_v = self.canvas.get_view_for_model(parent_state_m)
 
         hierarchy_level = parent_state_v.hierarchy_level
-        data_flow_v = DataFlowView(data_flow_m, hierarchy_level)
+        data_flow_v = DataFlowView(self.canvas, data_flow_m, hierarchy_level)
 
         # Draw data flow above NameView but beneath all other state elements
         self.canvas.add(data_flow_v, parent_state_v, index=1)
@@ -1004,13 +1006,13 @@ class GraphicalEditorController(ExtendedController):
     def _reconnect_transition(self, transition_v, transition_m, parent_state_m):
         parent_state_v = self.canvas.get_view_for_model(parent_state_m)
 
-        self.canvas.disconnect_item(transition_v)
+        self.canvas.connections.disconnect_item(transition_v)
         transition_v.remove_connection_from_ports()
         self._connect_transition_to_ports(transition_m, transition_v, parent_state_m, parent_state_v, False)
         self.canvas.update()
 
     def _reconnect_data_flow(self, data_flow_v, data_flow_m, parent_state_m):
-        self.canvas.disconnect_item(data_flow_v)
+        self.canvas.connections.disconnect_item(data_flow_v)
         data_flow_v.remove_connection_from_ports()
         self._connect_data_flow_to_ports(data_flow_m, data_flow_v, parent_state_m)
         self.canvas.update()
@@ -1034,7 +1036,7 @@ class GraphicalEditorController(ExtendedController):
 
     def update_item(self, model):
         view = self.canvas.get_view_for_model(model)
-        self.canvas.request_update(view, matrix=False)
+        self.canvas.request_update(view)
         self.canvas.wait_for_update()
 
     @lock_state_machine

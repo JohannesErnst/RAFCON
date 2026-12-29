@@ -295,6 +295,7 @@ Step 1: Set up the state machine and get the canvas
 .. code-block:: python
 
     from gi.repository import Gdk
+    from rafcon.gui.helpers.events import LEFT_BUTTON, MouseEvent
     from rafcon.gui.mygaphas.tools import MoveHandleTool
 
     def test_state_resize(gui, monkeypatch):
@@ -337,27 +338,22 @@ Step 3: Create and send the events
     resize_tool = MoveHandleTool(page.canvas)
 
     # Press down
-    button_press = Gdk.Event.new(Gdk.EventType.BUTTON_PRESS)
-    button_press.button = 1
-    button_press.x = 300.0
-    button_press.y = 300.0
+    button_press = MouseEvent(LEFT_BUTTON, 300., 300., Gdk.ModifierType(0))
     gui(resize_tool.on_button_press, button_press)
 
     # Move the mouse (simulate dragging)
     for i in range(10):
-        motion = Gdk.Event.new(Gdk.EventType.MOTION_NOTIFY)
-        motion.x = 300.0 + (i + 1) * 5
-        motion.y = 300.0 + (i + 1) * 5
+        position = 300. + (i + 1) * 5
+        motion = MouseEvent(0, position, position, Gdk.ModifierType.BUTTON1_MASK)
         gui(resize_tool.on_motion_notify, motion)
         testing_utils.wait_for_gui()
 
     # Release
-    button_release = Gdk.Event.new(Gdk.EventType.BUTTON_RELEASE)
-    button_release.button = 1
+    button_release = MouseEvent(LEFT_BUTTON, position, position, Gdk.ModifierType.BUTTON1_MASK)
     gui(resize_tool.on_button_release, button_release)
     testing_utils.wait_for_gui()
 
-The idea is you are playing the role of the OS. Normally the OS sends these events to GTK and GTK forwards them to the tool. Here you are just cutting out the middleman and sending them directly to the tool yourself.
+The idea is you are playing the role of the OS. Normally the OS sends these events to GTK, RAFCON converts them to a ``MouseEvent`` and forwards them to the tool. Here you are just cutting out the middleman and sending them directly to the tool yourself.
 
 Step 4: Assert on the state size
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

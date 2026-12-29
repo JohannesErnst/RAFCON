@@ -69,6 +69,7 @@ def get_state_handle_pos(view, state_v, handle):
 
 def resize_state(gui, view, state_v, rel_size, num_motion_events, recursive, monkeypatch):
     from gi.repository import Gdk
+    from rafcon.gui.helpers.events import LEFT_BUTTON, MouseEvent
     from rafcon.gui.mygaphas.tools import MoveHandleTool
     from rafcon.gui.utils.constants import RECURSIVE_RESIZE_MODIFIER
     from gaphas.item import SE, NW
@@ -85,26 +86,19 @@ def resize_state(gui, view, state_v, rel_size, num_motion_events, recursive, mon
     start_pos_handle = gui(get_state_handle_pos, view, state_v, state_v.handles()[SE])
 
     # Start resize: Press button
-    # Gtk TODO: Check if button can be set like this
-    button_press_event = Gdk.Event.new(type=Gdk.EventType.BUTTON_PRESS)
-    button_press_event.button = 1
-    gui(resize_tool.on_button_press, button_press_event)
+    gui(resize_tool.on_button_press, MouseEvent(LEFT_BUTTON, *start_pos_handle, Gdk.ModifierType(0)))
     # Do resize: Move mouse
-    motion_event = Gdk.Event.new(Gdk.EventType.MOTION_NOTIFY)
-    motion_event.state = motion_event.get_state()[1] | Gdk.EventMask.BUTTON_PRESS_MASK
+    state = Gdk.ModifierType.BUTTON1_MASK
     if recursive:
-        motion_event.state = motion_event.get_state()[1] | RECURSIVE_RESIZE_MODIFIER
-    print("\nsent motion_event.state", motion_event.get_state())
+        state |= RECURSIVE_RESIZE_MODIFIER
+    print("\nstate of motion events", state)
     for i in range(num_motion_events):
-        motion_event.x = start_pos_handle[0] + rel_size[0] * (float(i + 1) / num_motion_events)
-        motion_event.y = start_pos_handle[1] + rel_size[1] * (float(i + 1) / num_motion_events)
-        gui(resize_tool.on_motion_notify, motion_event)
+        x = start_pos_handle[0] + rel_size[0] * (float(i + 1) / num_motion_events)
+        y = start_pos_handle[1] + rel_size[1] * (float(i + 1) / num_motion_events)
+        gui(resize_tool.on_motion_notify, MouseEvent(0, x, y, state))
 
     # Stop resize: Release button
-    # Gtk TODO: Check if button can be set like this
-    button_release_event = Gdk.Event.new(type=Gdk.EventType.BUTTON_RELEASE)
-    button_release_event.button = 1
-    gui(resize_tool.on_button_release, button_release_event)
+    gui(resize_tool.on_button_release, MouseEvent(LEFT_BUTTON, x, y, state))
 
     monkeypatch.undo()
     monkeypatch.undo()

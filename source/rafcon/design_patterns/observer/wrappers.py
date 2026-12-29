@@ -1,11 +1,17 @@
+from types import MappingProxyType
+
+
 class WrapperBase:
     """
     The WrapperBase class has the basic functionalities to make an attribute observable.
     """
 
+    # Most objects are never observed, so the collections are created with the first model or observer
+    _models = frozenset()
+    _observers = MappingProxyType({})
+
     def __init__(self):
-        self._models = set()
-        self._observers = {}
+        pass  # do not call the constructors of other base classes
 
     @property
     def models(self):
@@ -16,21 +22,21 @@ class WrapperBase:
         Adds a model
         """
 
-        self._models.add((model, observable))
+        self.__dict__.setdefault('_models', set()).add((model, observable))
 
     def remove_model(self, model, observable):
         """
         Removes a model
         """
 
-        self._models.remove((model, observable))
+        self.__dict__.setdefault('_models', set()).remove((model, observable))
 
     def add_observer(self, instance, observable, notify_before_function=None, notify_after_function=None):
         """
         Adds an observer
         """
 
-        self._observers[(instance, observable)] = (notify_before_function, notify_after_function)
+        self.__dict__.setdefault('_observers', {})[(instance, observable)] = (notify_before_function, notify_after_function)
 
     def notify_before(self, instance, name, args, kwargs):
         """

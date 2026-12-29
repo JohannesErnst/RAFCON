@@ -49,6 +49,10 @@ logger = log.get_logger(__name__)
 PATH_SEPARATOR = '/'
 
 
+# guards the creation of the events of all states and their changes, both take a very short time only
+_event_lock = threading.RLock()
+
+
 class State(Observable, YAMLObject, JSONObject, Hashable):
 
     """A class for representing a state in the state machine
@@ -69,6 +73,29 @@ class State(Observable, YAMLObject, JSONObject, Hashable):
     _parent = None
     _state_element_attrs = ['income', 'outcomes', 'input_data_ports', 'output_data_ports']
 
+    # The following defaults are defined here, as most states of a large state machine never change them. This saves
+    # memory in each state.
+
+    # The events are created when they are needed, see _get_event
+    _preempted_event = None
+    _started_event = None
+    _paused_event = None
+    _interrupted_event = None
+    _unpaused_event = None
+    # a queue to signal a preemptive concurrency state, that the execution of the state finished
+    _concurrency_queue = None
+    # the final outcome of a state, when it finished execution
+    _final_outcome = None
+    _description = None
+    # before storing a state the file_system_path cannot return the file system path
+    # therefore this variable is None till the state was stored
+    _file_system_path = None
+    thread = None
+    _run_id = None
+    execution_history = None
+    backward_execution = False
+    marked_dirty = False
+
     def __init__(self, name=None, state_id=None, input_data_ports=None, output_data_ports=None,
                  income=None, outcomes=None, parent=None, safe_init=True):
 
@@ -83,32 +110,10 @@ class State(Observable, YAMLObject, JSONObject, Hashable):
         self._input_data = {}
         # the output data of the state during execution
         self._output_data = {}
-        # a flag which shows if the state was preempted from outside
-        self._preempted = threading.Event()
-        # a flag which shows if the state was started or resumed
-        self._started = threading.Event()
-        # a flag which shows if the state is paused
-        self._paused = threading.Event()
-        # a multi_event listening to both paused and preempted event
-        self._interrupted = multi_event.create(self._preempted, self._paused)
-        # a multi_event listening to both started and preempted event
-        self._unpaused = multi_event.create(self._preempted, self._started)
-        # a queue to signal a preemptive concurrency state, that the execution of the state finished
-        self._concurrency_queue = None
-        # the final outcome of a state, when it finished execution
-        self._final_outcome = None
-        self._description = None
         # detailed execution status of the state
         self._state_execution_status = StateExecutionStatus.INACTIVE
         # tracks how often a state was executed
         self._execution_counter = 0
-
-        # before storing a state the file_system_path cannot return the file system path
-        # therefore this variable is None till the state was stored
-        self._file_system_path = None
-
-        self.thread = None
-        self._run_id = None
 
         self._semantic_data = Vividict()
 
@@ -118,9 +123,6 @@ class State(Observable, YAMLObject, JSONObject, Hashable):
             self._state_id = state_id
 
         self.state_execution_status = StateExecutionStatus.INACTIVE
-        self.execution_history = None
-        self.backward_execution = False
-        self.marked_dirty = False
 
         if safe_init:
             State._safe_init(self, name=name, input_data_ports=input_data_ports, output_data_ports=output_data_ports,
@@ -1294,53 +1296,97 @@ class State(Observable, YAMLObject, JSONObject, Hashable):
             raise TypeError("output_data must be of type dict")
         self._output_data = output_data
 
+    def _get_event(self, name, *source_names):
+        """Returns an event and creates it if it does not exist yet
+
+        :param str name: Attribute name of the event
+        :param source_names: Names of the events that a multi_event listens to
+        :rtype: threading.Event
+        """
+        event = getattr(self, name)
+        if event is None:
+            with _event_lock:
+                event = getattr(self, name)
+                if event is None:
+                    if source_names:
+                        event = multi_event.create(*[getattr(self, source_name) for source_name in source_names])
+                    else:
+                        event = threading.Event()
+                    setattr(self, name, event)
+        return event
+
+    def _set_event(self, name, value):
+        """Sets or clears one of the events preempted, started and paused"""
+        # the lock ensures that a multi_event, which is created at the same time, does not miss the change
+        with _event_lock:
+            if value:
+                self._get_event(name).set()
+            elif getattr(self, name) is not None:
+                getattr(self, name).clear()
+
+    @property
+    def _preempted(self):
+        """Event which shows if the state was preempted from outside"""
+        return self._get_event("_preempted_event")
+
+    @property
+    def _started(self):
+        """Event which shows if the state was started or resumed"""
+        return self._get_event("_started_event")
+
+    @property
+    def _paused(self):
+        """Event which shows if the state is paused"""
+        return self._get_event("_paused_event")
+
+    @property
+    def _interrupted(self):
+        """Multi_event listening to both paused and preempted event"""
+        return self._get_event("_interrupted_event", "_preempted", "_paused")
+
+    @property
+    def _unpaused(self):
+        """Multi_event listening to both started and preempted event"""
+        return self._get_event("_unpaused_event", "_preempted", "_started")
+
     @property
     def preempted(self):
         """Checks, whether the preempted event is set
         """
-        return self._preempted.is_set()
+        return self._preempted_event is not None and self._preempted_event.is_set()
 
     @preempted.setter
     @lock_state_machine
     def preempted(self, preempted):
         if not isinstance(preempted, bool):
             raise TypeError("preempted must be of type bool")
-        if preempted:
-            self._preempted.set()
-        else:
-            self._preempted.clear()
+        self._set_event("_preempted_event", preempted)
 
     @property
     def started(self):
         """Checks, whether the started event is set
         """
-        return self._started.is_set()
+        return self._started_event is not None and self._started_event.is_set()
 
     @started.setter
     @lock_state_machine
     def started(self, started):
         if not isinstance(started, bool):
             raise TypeError("started must be of type bool")
-        if started:
-            self._started.set()
-        else:
-            self._started.clear()
+        self._set_event("_started_event", started)
 
     @property
     def paused(self):
         """Checks, whether the paused event is set
         """
-        return self._paused.is_set()
+        return self._paused_event is not None and self._paused_event.is_set()
 
     @paused.setter
     @lock_state_machine
     def paused(self, paused):
         if not isinstance(paused, bool):
             raise TypeError("paused must be of type bool")
-        if paused:
-            self._paused.set()
-        else:
-            self._paused.clear()
+        self._set_event("_paused_event", paused)
 
     def wait_for_interruption(self, timeout=None):
         """Wait for any of the events paused or preempted to be set
@@ -1404,7 +1450,8 @@ class State(Observable, YAMLObject, JSONObject, Hashable):
     @Observable.observed
     def description(self, description):
         if not description:
-            self._description = None
+            if self._description is not None:
+                self._description = None
             return
 
         if not isinstance(description, str):

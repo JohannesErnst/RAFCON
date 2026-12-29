@@ -1576,14 +1576,15 @@ class ContainerState(State):
             for input_data_port_key, data_port in self.input_data_ports.items():
                 if dict_key == data_port.name:
                     self.scoped_data[str(input_data_port_key) + self.state_id] = \
-                        ScopedData(data_port.name, value, type(value), self.state_id, ScopedVariable, parent=self)
+                        ScopedData(data_port.name, value, type(value), self.state_id, ScopedVariable, parent=self,
+                                   safe_init=False)
                     # forward the data to scoped variables
                     for data_flow in data_flows_by_origin.get((self.state_id, input_data_port_key), ()):
                         if data_flow.to_state == self.state_id and data_flow.to_key in self.scoped_variables:
                             current_scoped_variable = self.scoped_variables[data_flow.to_key]
                             self.scoped_data[str(data_flow.to_key) + self.state_id] = \
                                 ScopedData(current_scoped_variable.name, value, type(value), self.state_id,
-                                           ScopedVariable, parent=self)
+                                           ScopedVariable, parent=self, safe_init=False)
 
     @lock_state_machine
     def add_state_execution_output_to_scoped_data(self, dictionary, state):
@@ -1605,7 +1606,8 @@ class ContainerState(State):
                             logger.warning(
                                 "The value of output port is 'None'. It has replaced with the default value.")
                     self.scoped_data[str(output_data_port_key) + state.state_id] = \
-                        ScopedData(data_port.name, value, type(value), state.state_id, OutputDataPort, parent=self)
+                        ScopedData(data_port.name, value, type(value), state.state_id, OutputDataPort, parent=self,
+                                   safe_init=False)
 
     @lock_state_machine
     def add_default_values_of_scoped_variables_to_scoped_data(self):
@@ -1642,7 +1644,7 @@ class ContainerState(State):
                         current_scoped_variable = self.scoped_variables[data_flow.to_key]
                         self.scoped_data[str(data_flow.to_key) + self.state_id] = \
                             ScopedData(current_scoped_variable.name, value, type(value), state.state_id,
-                                       ScopedVariable, parent=self)
+                                       ScopedVariable, parent=self, safe_init=False)
 
     # ---------------------------------------------------------------------------------------------
     # ------------------------ functions to modify the scoped data end ----------------------------

@@ -18,6 +18,7 @@
 
 from weakref import ref
 import datetime
+import threading
 import time
 
 from rafcon.design_patterns.observer.observable import Observable
@@ -29,12 +30,22 @@ from rafcon.core.config import global_config
 from rafcon.utils import type_helpers
 
 
+_last_time_stamp = 0
+_time_stamp_lock = threading.Lock()
+
+
 def generate_time_stamp():
     """
     Generate a time stamp for the current time as integer in micro.
+
+    Every time stamp is larger than the previous one, as they are compared to find the value that was written last.
+
     :return:
     """
-    return int(round(time.time() * 1000000))
+    global _last_time_stamp
+    with _time_stamp_lock:
+        _last_time_stamp = max(int(round(time.time() * 1000000)), _last_time_stamp + 1)
+        return _last_time_stamp
 
 
 class ScopedVariable(DataPort):
@@ -139,6 +150,7 @@ class ScopedData(StateElement):
     def _unsafe_init(self, name, value, value_type, from_state, data_port_type, parent):
         self._from_state = from_state
         self._name = name
+        self._primary_key = name + from_state
         if value_type is not None:
             self._value_type = value_type
         self._value = value

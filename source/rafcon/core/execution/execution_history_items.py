@@ -172,7 +172,9 @@ class ScopedDataItem(HistoryItem):
         else:
             raise Exception('unkown calltype, neither CONTAINER nor EXECUTE')
         self.call_type = call_type
-        self.scoped_data = {} if state_for_scoped_data is None else copy.deepcopy(state_for_scoped_data._scoped_data)
+        # The container states never change a ScopedData object but replace it by a new one, when a value is written. So
+        # it is sufficient to copy the dictionary, and all history items share the values that did not change.
+        self.scoped_data = {} if state_for_scoped_data is None else dict(state_for_scoped_data._scoped_data)
         self.child_state_input_output_data = copy.deepcopy(child_state_input_output_data)
 
     def to_dict(self, pickled=True):

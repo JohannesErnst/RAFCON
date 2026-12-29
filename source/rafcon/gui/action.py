@@ -87,7 +87,7 @@ def create_state_image(state_m):
     """
     state = state_m.state
     core_data = json.dumps(state, cls=JSONObjectEncoder,
-                           indent=4, check_circular=False, sort_keys=True)
+                           indent="    ", check_circular=False, sort_keys=True)
 
     child_state_images = {}
     if isinstance(state, ContainerState):
@@ -475,7 +475,7 @@ class MetaDataAction(AbstractAction):
         self.action_type = "change " + overview.get_signal_message().change
 
         meta_str = json.dumps(overview.get_affected_model().meta, cls=JSONObjectEncoder,
-                              indent=4, check_circular=False, sort_keys=True)
+                              indent="    ", check_circular=False, sort_keys=True)
 
         # get config option to allow untrusted types
         allow_untrusted_types = global_config.get_config_value("ALLOW_UNTRUSTED_DATA_TYPES", False)

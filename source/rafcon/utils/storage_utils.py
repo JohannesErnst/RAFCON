@@ -177,7 +177,7 @@ def write_dict_to_json(dictionary, path, **kwargs):
     :param kwargs: optional additional parameters for dumper
     """
     result_string = json.dumps(dictionary, cls=JSONObjectEncoder,
-                               indent=4, separators=(', ', ': '), builtins_str="__builtin__", sort_keys=True,
+                               indent="    ", separators=(', ', ': '), builtins_str="__builtin__", sort_keys=True,
                                check_circular=False, **kwargs)
     with open(path, 'w') as f:
         # We cannot write directly to the file, as otherwise the 'encode' method wouldn't be called

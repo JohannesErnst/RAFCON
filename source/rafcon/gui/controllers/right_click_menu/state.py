@@ -17,7 +17,6 @@
 
 """
 
-from gi.repository import Gtk
 from gi.repository import Gdk
 from gi.repository import GObject
 from functools import partial
@@ -31,7 +30,8 @@ from rafcon.gui.clipboard import global_clipboard
 from rafcon.gui.config import global_gui_config
 from rafcon.gui.controllers.utils.extended_controller import ExtendedController
 import rafcon.gui.helpers.state_machine as gui_helper_state_machine
-from rafcon.gui.helpers.label import create_menu_item, create_check_menu_item, append_sub_menu_to_parent_menu
+from rafcon.gui.helpers.label import append_sub_menu_to_parent_menu, create_check_menu_item, create_menu, \
+    create_menu_item, create_menu_separator, popup_menu
 from rafcon.gui.models import AbstractStateModel, ContainerStateModel, LibraryStateModel, ScopedVariableModel, \
     TransitionModel, DataFlowModel
 from rafcon.gui.utils import constants
@@ -62,7 +62,7 @@ class StateMachineRightClickMenu(object):
         self.accel_group = shortcut_manager.accel_group
 
     def generate_right_click_menu_state(self):
-        menu = Gtk.Menu()
+        menu = create_menu()
         accel_group = self.accel_group
         shortcuts_dict = global_gui_config.get_config_value('SHORTCUTS')
 
@@ -70,7 +70,7 @@ class StateMachineRightClickMenu(object):
 
         self.insert_execution_sub_menu_in_menu(menu, shortcuts_dict, accel_group)
 
-        menu.append(Gtk.SeparatorMenuItem())
+        menu.append(create_menu_separator())
 
         add_sub_menu_item, add_sub_menu = append_sub_menu_to_parent_menu("Add", menu, constants.BUTTON_ADD)
 
@@ -94,7 +94,7 @@ class StateMachineRightClickMenu(object):
                                                    accel_code=shortcuts_dict['add_barrier_state'][0],
                                                    accel_group=accel_group))
 
-        add_sub_menu.append(Gtk.SeparatorMenuItem())
+        add_sub_menu.append(create_menu_separator())
 
         add_sub_menu.append(create_menu_item("Outcome", constants.BUTTON_ADD, self.on_add_outcome,
                                              accel_code=shortcuts_dict['add_outcome'][0], accel_group=accel_group))
@@ -107,7 +107,7 @@ class StateMachineRightClickMenu(object):
                                              accel_group=accel_group))
         menu.append(create_menu_item("Delete", constants.BUTTON_DEL, self.on_delete,
                                      accel_code=shortcuts_dict['delete'][0], accel_group=accel_group))
-        menu.append(Gtk.SeparatorMenuItem())
+        menu.append(create_menu_separator())
 
         self.insert_copy_cut_paste_in_menu(menu, shortcuts_dict, accel_group)
 
@@ -147,7 +147,7 @@ class StateMachineRightClickMenu(object):
                     if isinstance(selected_state_m.state, state_class):
                         class_item.set_sensitive(False)
                     change_type_sub_menu.append(class_item)
-        menu.append(Gtk.SeparatorMenuItem())
+        menu.append(create_menu_separator())
 
         # save state as but not for root state, therefore the user should use save state machine as
         if len(selection.states) == 1 and not selected_state_m.state.is_root_state:
@@ -189,7 +189,7 @@ class StateMachineRightClickMenu(object):
                                                                  callback_function,
                                                                  accel_code=None, accel_group=accel_group))
         self.insert_breakpoint_in_menu(menu)
-        menu.append(Gtk.SeparatorMenuItem())
+        menu.append(create_menu_separator())
         callback_function = partial(self.on_change_background_color, state_model=selected_state_m)
         menu.append(create_menu_item("Change Background Color",
                                      constants.BUTTON_CHANGE_BACKGROUND_COLOR,
@@ -259,7 +259,7 @@ class StateMachineRightClickMenu(object):
                                          accel_code=shortcuts_dict['cut'][0], accel_group=accel_group))
 
     def generate_right_click_menu_library(self):
-        menu = Gtk.Menu()
+        menu = create_menu()
         accel_group = self.accel_group
         shortcuts_dict = global_gui_config.get_config_value('SHORTCUTS')
 
@@ -293,7 +293,7 @@ class StateMachineRightClickMenu(object):
         
         self.insert_breakpoint_in_menu(menu)
 
-        menu.append(Gtk.SeparatorMenuItem())
+        menu.append(create_menu_separator())
         selection = gui_singletons.state_machine_manager_model.get_selected_state_machine_model().selection
         selected_state_m = selection.get_selected_state()
         callback_function = partial(self.on_change_background_color, state_model=selected_state_m)
@@ -438,7 +438,7 @@ class StateMachineRightClickMenu(object):
             return self.activate_menu(event, menu)
 
     def activate_menu(self, event, menu):
-        menu.popup(None, None, None, None, event.get_button()[1], event.time)
+        popup_menu(menu, event)
         return True
 
 
@@ -466,7 +466,7 @@ class StateMachineTreeRightClickMenuController(StateMachineRightClickMenuControl
             self.view.grab_focus()
             self.view.set_cursor(path, col, 0)
 
-            menu.popup(None, None, None, None, event.get_button()[1], event.time)
+            popup_menu(menu, event)
         return True
 
 
@@ -479,7 +479,7 @@ class StateRightClickMenuGaphas(StateMachineRightClickMenu):
         selection = gui_singletons.state_machine_manager_model.get_selected_state_machine_model().selection
         if len(selection.states) > 0 or len(selection.scoped_variables) > 0:
             from rafcon.gui.helpers.coordinates import screen2main_window
-            menu.popup(None, None, None, None, event.get_button()[1], event.time)
+            popup_menu(menu, event)
             # The pointer in screen coordinates.
             pointer = menu.get_root_window().get_pointer()
             self.menu_position = screen2main_window((pointer.x, pointer.y))

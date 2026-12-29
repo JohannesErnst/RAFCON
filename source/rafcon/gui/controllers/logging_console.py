@@ -9,11 +9,10 @@
 # Franz Steinmetz <franz.steinmetz@dlr.de>
 # Rico Belder <rico.belder@dlr.de>
 
-from gi.repository import Gtk
 import threading
 
 from rafcon.gui.utils import wait_for_gui, constants
-from rafcon.gui.helpers.label import create_menu_item
+from rafcon.gui.helpers.label import create_menu_item, create_menu_separator
 from rafcon.gui.models.config_model import ConfigModel
 from rafcon.gui.views.logging_console import LoggingConsoleView
 from rafcon.gui.controllers.utils.extended_controller import ExtendedController
@@ -87,7 +86,7 @@ class LoggingConsoleController(ExtendedController):
 
     def add_clear_menu_item(self, widget, menu):
         clear_item = create_menu_item("Clear Logging View", constants.BUTTON_DEL, callback=self._clear_buffer)
-        menu.append(Gtk.SeparatorMenuItem())
+        menu.append(create_menu_separator())
         menu.append(clear_item)
         menu.show_all()
 

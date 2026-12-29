@@ -139,7 +139,29 @@ class Editor:
         def calculate():
             _, x, y = widget.get_window().get_origin()
             area = widget.get_allocation()
+            if widget.get_has_window():  # otherwise the position is relative to the window of the parent
+                area.x = area.y = 0
             return x + area.x + area.width / 2, y + area.y + area.height / 2
+        return self.gui(calculate)
+
+    # other widgets
+
+    def get_first_row(self, tree_view):
+        """Show the tree view and get the position of its first row"""
+        def show():
+            from gi.repository import Gtk
+            child, parent = tree_view, tree_view.get_parent()
+            while parent:
+                if isinstance(parent, Gtk.Notebook):
+                    parent.set_current_page(parent.page_num(child))
+                child, parent = parent, parent.get_parent()
+
+        def calculate():
+            _, x, y = tree_view.get_bin_window().get_origin()
+            area = tree_view.get_cell_area(tree_view.get_model().get_path(tree_view.get_model().get_iter_first()), None)
+            return x + 40, y + area.y + area.height / 2
+        self.gui(show)
+        self.update()
         return self.gui(calculate)
 
     # input

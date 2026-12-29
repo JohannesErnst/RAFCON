@@ -33,7 +33,8 @@ from rafcon.gui.config import global_gui_config
 from rafcon.gui.runtime_config import global_runtime_config
 from rafcon.gui.controllers.utils.extended_controller import ExtendedController
 from rafcon.gui.models.library_manager import LibraryManagerModel
-from rafcon.gui.helpers.label import create_menu_item, append_sub_menu_to_parent_menu
+from rafcon.gui.helpers.label import append_sub_menu_to_parent_menu, create_menu, create_menu_item, \
+    create_menu_separator, popup_menu
 from rafcon.gui.helpers.text_formatting import format_folder_name_human_readable
 import rafcon.gui.singleton as gui_singletons
 from rafcon.gui.utils import constants
@@ -87,16 +88,16 @@ class LibraryTreeController(ExtendedController):
         self.view.connect("drag-begin", self.on_drag_begin)
 
     def generate_right_click_menu(self, kind='library'):
-        menu = Gtk.Menu()
+        menu = create_menu()
         if kind == 'library':
             menu.append(create_menu_item("Add as library (link)", constants.BUTTON_ADD,
                                          partial(self.insert_button_clicked, as_template=False)))
             menu.append(create_menu_item("Add as template (copy)", constants.BUTTON_COPY,
                                          partial(self.insert_button_clicked, as_template=True)))
-            menu.append(Gtk.SeparatorMenuItem())
+            menu.append(create_menu_separator())
             menu.append(create_menu_item("Open", constants.BUTTON_OPEN, self.open_button_clicked))
             menu.append(create_menu_item("Open and run", constants.BUTTON_START, self.open_run_button_clicked))
-            menu.append(Gtk.SeparatorMenuItem())
+            menu.append(create_menu_separator())
             menu.append(create_menu_item("Rename library", constants.BUTTON_RENAME,
                                          self.menu_item_rename_libraries_or_root_clicked))
             menu.append(create_menu_item("Remove library", constants.BUTTON_DEL,
@@ -174,7 +175,6 @@ class LibraryTreeController(ExtendedController):
 
             x = int(event.x)
             y = int(event.y)
-            time = event.time
             pthinfo = self.view.get_path_at_pos(x, y)
             if pthinfo is not None:
                 path, col, cellx, celly = pthinfo
@@ -191,8 +191,7 @@ class LibraryTreeController(ExtendedController):
                     menu = self.generate_right_click_menu('library')
             else:
                 menu = self.generate_right_click_menu('library tree')
-            menu.show_all()
-            menu.popup(None, None, None, None, event.get_button()[1], time)
+            popup_menu(menu, event)
             return True
 
     @ExtendedController.observe("library_manager", after=True)

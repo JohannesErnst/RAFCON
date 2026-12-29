@@ -301,3 +301,50 @@ def test_context_menu(editor):
     input_utils.click(*editor.get_widget_center(menu["Delete"]))
     assert wait_until(lambda: editor.a.state_id not in editor.root.states)
     editor.update()
+
+
+def test_context_menu_of_library_tree(editor):
+    tree = editor.gui.singletons.main_window_controller.get_controller("library_controller").view
+    editor.click(editor.get_first_row(tree), input_utils.RIGHT)
+    assert any("librar" in label for label in wait_until(editor.get_open_menu) if label)
+    input_utils.press_key("Escape")
+    input_utils.release_key("Escape")
+    assert wait_until(lambda: not editor.get_open_menu())
+
+
+def test_context_menu_of_state_machine_tree(editor):
+    tree = editor.gui.singletons.main_window_controller.get_controller("state_machine_tree_controller").view
+    editor.click(editor.get_first_row(tree), input_utils.RIGHT)
+    assert "Execution" in wait_until(editor.get_open_menu)
+    input_utils.press_key("Escape")
+    input_utils.release_key("Escape")
+    assert wait_until(lambda: not editor.get_open_menu())
+
+
+def test_context_menu_of_execution_history(editor):
+    editor.gui(editor.root.set_start_state, editor.c)
+    editor.gui(editor.root.add_transition, editor.c.state_id, 0, editor.root.state_id, 0)
+    engine = editor.gui.core_singletons.state_machine_execution_engine
+    editor.gui(engine.start, editor.state_machine.state_machine_id)
+    editor.root.join()
+    engine.join()
+    history = editor.gui.singletons.main_window_controller.get_controller("execution_history_ctrl")
+    assert wait_until(lambda: editor.gui(lambda: len(history.history_tree_store)))
+    editor.gui(history.history_tree.expand_all)
+    editor.click(editor.get_first_row(history.history_tree), input_utils.RIGHT)
+    menu = wait_until(editor.get_open_menu)
+    assert any("Scoped Data" in label for label in menu if label), menu
+    input_utils.press_key("Escape")
+    input_utils.release_key("Escape")
+    assert wait_until(lambda: not editor.get_open_menu())
+
+
+def test_context_menu_of_tab(editor):
+    editors = editor.gui.singletons.main_window_controller.get_controller("state_machines_editor_ctrl")
+    tab = editor.gui(lambda: editors.view["notebook"].get_tab_label(editors.view["notebook"].get_nth_page(0)))
+    editor.click(editor.get_widget_center(tab), input_utils.RIGHT)
+    menu = wait_until(editor.get_open_menu)
+    assert "root" in menu and "New State Machine" in menu
+    input_utils.press_key("Escape")
+    input_utils.release_key("Escape")
+    assert wait_until(lambda: not editor.get_open_menu())

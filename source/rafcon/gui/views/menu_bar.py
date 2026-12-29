@@ -19,7 +19,7 @@ from rafcon.design_patterns.mvc.view import View
 
 from rafcon.gui import glade
 from rafcon.gui.config import global_gui_config
-from rafcon.gui.helpers.label import set_icon_and_text_box_of_menu_item
+from rafcon.gui.helpers.label import create_menu, set_icon_and_text_box_of_menu_item
 from rafcon.gui.utils import constants
 
 
@@ -99,7 +99,7 @@ class MenuBarView(View):
                                     'copy': Gtk.accelerator_parse('<control>C'),
                                     'paste': Gtk.accelerator_parse('<control>V'),
                                     }
-        self.sub_menu_open_recently = Gtk.Menu()
+        self.sub_menu_open_recently = create_menu()
         self['open_recent'].set_submenu(self.sub_menu_open_recently)
 
         for menu_item_name in self.buttons:

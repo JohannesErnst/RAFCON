@@ -211,7 +211,7 @@ class MenuBarController(ExtendedController):
         menu_item = gui_helper_label.create_menu_item("remove invalid paths", constants.ICON_ERASE,
                                                       global_runtime_config.clean_recently_opened_state_machines)
         self.view.sub_menu_open_recently.append(menu_item)
-        self.view.sub_menu_open_recently.append(Gtk.SeparatorMenuItem())
+        self.view.sub_menu_open_recently.append(gui_helper_label.create_menu_separator())
 
         for sm_path in global_runtime_config.get_config_value("recently_opened_state_machines", []):
             # define label string

@@ -40,7 +40,7 @@ from rafcon.gui.views.graphical_editor_gaphas import GraphicalEditorView as Grap
 from rafcon.gui.views.state_machines_editor import StateMachinesEditorView
 from rafcon.gui.helpers import text_formatting
 from rafcon.gui.helpers.state_machine import new_state_machine
-from rafcon.gui.helpers.label import create_menu_item, set_label_markup
+from rafcon.gui.helpers.label import create_menu, create_menu_item, popup_menu, set_label_markup
 from rafcon.utils import log
 
 logger = log.get_logger(__name__)
@@ -302,7 +302,7 @@ class StateMachinesEditorController(ExtendedController):
 
     def on_mouse_right_click(self, event, state_machine_m, result):
 
-        menu = Gtk.Menu()
+        menu = create_menu()
         for sm_id, sm_m in self.model.state_machines.items():
             menu_item = create_menu_item(sm_m.root_state.state.name, constants.BUTTON_EXCHANGE,
                                          callback=self.change_selected_state_machine_id, callback_args=[sm_id])
@@ -321,8 +321,7 @@ class StateMachinesEditorController(ExtendedController):
                                      callback=self.on_close_all_clicked)
         menu.append(menu_item)
 
-        menu.show_all()
-        menu.popup(None, None, None, None, event.get_button()[1], event.time)
+        popup_menu(menu, event)
         return True
 
     def change_selected_state_machine_id(self, widget, new_selected_state_machine_id):

@@ -93,6 +93,25 @@ def set_icon_and_text_box_of_menu_item(menu_item, uni_code):
         set_label_markup(icon_label, uni_code, is_icon=True)
 
 
+def create_menu():
+    """Create an empty menu, to be filled with `menu.append` and shown with `popup_menu`"""
+    return Gtk.Menu()
+
+
+def create_menu_separator():
+    return Gtk.SeparatorMenuItem()
+
+
+def popup_menu(menu, event):
+    """Show a menu with all its items at the position of the mouse pointer
+
+    :param Gtk.Menu menu: The menu to be shown
+    :param Gdk.Event event: The mouse event which opens the menu
+    """
+    menu.show_all()
+    menu.popup_at_pointer(event)
+
+
 def create_menu_item(label_text="", icon_code=constants.BUTTON_COPY, callback=None, callback_args=(),
                      accel_code=None, accel_group=None):
     menu_item = Gtk.MenuItem()
@@ -117,7 +136,7 @@ def create_check_menu_item(label_text="", is_active=False, callback=None, callba
 def append_sub_menu_to_parent_menu(name, parent_menu, icon_code=None):
     sub_menu_item = create_menu_item(name, icon_code)
     parent_menu.append(sub_menu_item)
-    sub_menu = Gtk.Menu()
+    sub_menu = create_menu()
     sub_menu_item.set_submenu(sub_menu)
     return sub_menu_item, sub_menu
 

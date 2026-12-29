@@ -39,6 +39,7 @@ from rafcon.core.execution.execution_status import StateMachineExecutionStatus
 from rafcon.core.states.execution_state import ExecutionState
 
 from rafcon.gui.controllers.utils.extended_controller import ExtendedController
+from rafcon.gui.helpers.label import create_menu, create_menu_separator, popup_menu
 from rafcon.gui.models.state_machine_manager import StateMachineManagerModel
 from rafcon.gui.views.execution_history import ExecutionHistoryView
 from rafcon.gui.singleton import state_machine_execution_model
@@ -176,14 +177,13 @@ class ExecutionHistoryTreeController(ExtendedController):
             logger.info("Set FILE_SYSTEM_EXECUTION_HISTORY_ENABLE to True in your config in order to "
                         "activate execution file logging and to use the external execution history viewer.")
 
-    def append_string_to_menu(self, popup_menu, menu_item_string):
+    def append_string_to_menu(self, menu, menu_item_string):
         final_string = menu_item_string
         if len(menu_item_string) > 2000:
             final_string = menu_item_string[:1000] + "\n...\n" + menu_item_string[-1000:]
-        menu_item = Gtk.MenuItem(final_string)
+        menu_item = Gtk.MenuItem(label=final_string)
         menu_item.set_sensitive(False)
-        menu_item.show()
-        popup_menu.append(menu_item)
+        menu.append(menu_item)
 
     def mouse_click(self, widget, event=None):
         """Triggered when mouse click is pressed in the history tree. The method shows all scoped data for an execution
@@ -261,14 +261,13 @@ class ExecutionHistoryTreeController(ExtendedController):
         if event.type == Gdk.EventType.BUTTON_PRESS and event.get_button()[1] == 3:
             x = int(event.x)
             y = int(event.y)
-            time = event.time
             pthinfo = self.history_tree.get_path_at_pos(x, y)
             if pthinfo is not None:
                 path, col, cellx, celly = pthinfo
                 self.history_tree.grab_focus()
                 self.history_tree.set_cursor(path, col, 0)
 
-                popup_menu = Gtk.Menu()
+                menu = create_menu()
 
                 model, row = self.history_tree.get_selection().get_selected()
                 history_item = model[row][self.HISTORY_ITEM_STORAGE_ID]
@@ -278,48 +277,44 @@ class ExecutionHistoryTreeController(ExtendedController):
                 input_output_data = history_item.child_state_input_output_data
                 state_reference = history_item.state_reference
 
-                self.append_string_to_menu(popup_menu, "------------------------")
-                self.append_string_to_menu(popup_menu, "Scoped Data: ")
-                self.append_string_to_menu(popup_menu, "------------------------")
+                self.append_string_to_menu(menu, "------------------------")
+                self.append_string_to_menu(menu, "Scoped Data: ")
+                self.append_string_to_menu(menu, "------------------------")
                 for key, data in scoped_data.items():
                     menu_item_string = "    %s (%s - %s):\t%s" % (
                         data.name.replace("_", "__"), key, data.value_type, data.value)
-                    self.append_string_to_menu(popup_menu, menu_item_string)
+                    self.append_string_to_menu(menu, menu_item_string)
 
                 if input_output_data:
                     if isinstance(history_item, CallItem):
-                        self.append_string_to_menu(popup_menu, "------------------------")
-                        self.append_string_to_menu(popup_menu, "Input Data:")
-                        self.append_string_to_menu(popup_menu, "------------------------")
+                        self.append_string_to_menu(menu, "------------------------")
+                        self.append_string_to_menu(menu, "Input Data:")
+                        self.append_string_to_menu(menu, "------------------------")
                     else:
-                        self.append_string_to_menu(popup_menu, "------------------------")
-                        self.append_string_to_menu(popup_menu, "Output Data:")
-                        self.append_string_to_menu(popup_menu, "------------------------")
+                        self.append_string_to_menu(menu, "------------------------")
+                        self.append_string_to_menu(menu, "Output Data:")
+                        self.append_string_to_menu(menu, "------------------------")
 
                     for key, data in input_output_data.items():
                         menu_item_string = "    %s :\t%s" % (key.replace("_", "__"), data)
-                        self.append_string_to_menu(popup_menu, menu_item_string)
+                        self.append_string_to_menu(menu, menu_item_string)
 
                 if state_reference:
                     if history_item.outcome:
-                        self.append_string_to_menu(popup_menu, "------------------------")
+                        self.append_string_to_menu(menu, "------------------------")
                         final_outcome_menu_item_string = "Final outcome: " + str(history_item.outcome)
-                        self.append_string_to_menu(popup_menu, final_outcome_menu_item_string)
-                        self.append_string_to_menu(popup_menu, "------------------------")
+                        self.append_string_to_menu(menu, final_outcome_menu_item_string)
+                        self.append_string_to_menu(menu, "------------------------")
 
                 # Add "Start From Here" menu item for CallItem and type 'EXECUTE'
                 if isinstance(history_item, CallItem) and history_item.call_type_str == 'EXECUTE':
-                    separator = Gtk.SeparatorMenuItem()
-                    separator.show()
-                    popup_menu.append(separator)
+                    menu.append(create_menu_separator())
 
-                    menu_item = Gtk.MenuItem("Start From Here")
+                    menu_item = Gtk.MenuItem(label="Start From Here")
                     menu_item.connect("activate", lambda w: self._on_start_from_here(history_item))
-                    menu_item.show()
-                    popup_menu.append(menu_item)
+                    menu.append(menu_item)
 
-                popup_menu.show()
-                popup_menu.popup(None, None, None, None, event.get_button()[1], time)
+                popup_menu(menu, event)
 
             return True
 

@@ -13,7 +13,7 @@ import os
 from os.path import join, dirname, abspath, isfile, isdir
 import sys
 import subprocess
-from distutils.dir_util import copy_tree
+import shutil
 from rafcon.gui.design_config import global_design_config
 
 from rafcon.utils import resources, log
@@ -76,7 +76,7 @@ def install_fonts(restart=False):
                 continue
             specific_user_otf_fonts_folder = join(user_otf_fonts_folder, rel_font_folder)
             logger.info("Installing font '%s' to %s", font_name, specific_user_otf_fonts_folder)
-            copy_tree(fonts_folder, specific_user_otf_fonts_folder, update=1)
+            copy_newer_files(fonts_folder, specific_user_otf_fonts_folder)
             font_installed = True
     except IOError as e:
         logger.error("Could not install fonts, IOError: {}".format(e))
@@ -97,6 +97,24 @@ def install_fonts(restart=False):
             os.execle(python, python, *args_and_env)
 
 
+def copy_newer_files(source_folder, target_folder):
+    """Copy a folder with all its content, except for files which are up to date in the target folder
+
+    :param str source_folder: Existing folder to be copied
+    :param str target_folder: Folder to copy the content to, it is created if it does not exist
+    """
+    if not os.path.isdir(source_folder):
+        raise FileNotFoundError("The folder '{}' does not exist".format(source_folder))
+    for folder, _, file_names in os.walk(source_folder, followlinks=True):
+        current_target_folder = os.path.normpath(join(target_folder, os.path.relpath(folder, source_folder)))
+        os.makedirs(current_target_folder, exist_ok=True)
+        for file_name in file_names:
+            source_file = join(folder, file_name)
+            target_file = join(current_target_folder, file_name)
+            if not os.path.exists(target_file) or os.path.getmtime(source_file) > os.path.getmtime(target_file):
+                shutil.copy2(source_file, target_file)
+
+
 def install_locally_required_files():
     source_share_folder = resources.get_data_file_path()
     if not source_share_folder:
@@ -105,15 +123,15 @@ def install_locally_required_files():
     for folder in ["gtksourceview-3.0", "icons"]:
         try:
             logger.info("Copying '%s' files...", folder)
-            copy_tree(join(source_share_folder, folder), join(resources.xdg_user_data_folder, folder), update=1)
+            copy_newer_files(join(source_share_folder, folder), join(resources.xdg_user_data_folder, folder))
         except IOError as e:
             logger.error("Could not copy '{}' files: {}".format(folder, str(e)))
 
     try:
         logger.info("Copying custom design files '%s' files...", folder)
-        copy_tree(global_design_config.get_config_value("SOURCE_VIEW_FOLDER"),
-                  join(resources.xdg_user_data_folder, "gtksourceview-3.0"), update=1)
-        copy_tree(global_design_config.get_config_value("ICONS_FOLDER"),
-                  join(resources.xdg_user_data_folder, "icons"), update=1)
+        copy_newer_files(global_design_config.get_config_value("SOURCE_VIEW_FOLDER"),
+                  join(resources.xdg_user_data_folder, "gtksourceview-3.0"))
+        copy_newer_files(global_design_config.get_config_value("ICONS_FOLDER"),
+                  join(resources.xdg_user_data_folder, "icons"))
     except IOError as e:
         logger.error("Could not copy '{}' files: {}".format(folder, str(e)))

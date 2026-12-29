@@ -6,7 +6,6 @@ dependencies:
   - gtk3
   - python=3.12
   - pip>=20.1
-  - setuptools>=83
   - sphinx
   - pip:
     - psutil==5.*

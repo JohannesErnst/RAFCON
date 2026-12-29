@@ -37,8 +37,8 @@ Alternatively, state machines can be programmatically generated using RAFCON's A
 
 ## Installation preparations
 
-Before installing RAFCON, Python >=3.12, pip, and setuptools are required on your system.
-Most of the other dependencies are automatically resolved by pip/setuptools, but not all of them.
+Before installing RAFCON, Python >=3.12 and pip are required on your system.
+Most of the other dependencies are automatically resolved by pip, but not all of them.
 Those need to be installed manually, too.
 
 ### General requirements
@@ -53,7 +53,7 @@ Those need to be installed manually, too.
 
 ```bash
 sudo apt update
-sudo apt install python3-dev python3-pip python3-setuptools
+sudo apt install python3-dev python3-pip
 sudo apt install libcairo2-dev pkg-config libgirepository1.0-dev
 sudo apt install gir1.2-gtk-3.0 gir1.2-gtksource-3.0
 ```
@@ -63,13 +63,7 @@ sudo apt install gir1.2-gtk-3.0 gir1.2-gtksource-3.0
 *Tested under Ubuntu 24.04*
 
 It is recommended to install RAFCON inside a virtual environment.
-Once created, make sure setuptools is installed:
-
-```bash
-pip install "setuptools>=83"
-```
-
-Then, simply install RAFCON with:
+Once created, simply install RAFCON with:
 
 ```bash
 pip install rafcon --user

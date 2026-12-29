@@ -91,11 +91,11 @@ def test_start_script_valid_rmpm_env():
     """Tests the execution of ``rafcon_core`` in an environment created by RMPM
     """
     testing_utils.dummy_gui(None)
-    import distutils.spawn
+    import shutil
     rmpm_env = os.environ.copy()
     rmpm_env["PATH"] = "/volume/software/common/packages/rmpm/latest/bin/{}:".format(os.getenv(
         "DLRRM_HOST_PLATFORM", "osl42-x86_64")) + rmpm_env["PATH"]
-    if not distutils.spawn.find_executable("rmpm_do"):
+    if not shutil.which("rmpm_do"):
         print("Could not find rmpm_do, skipping test")
         return
     start_path = testing_utils.get_test_sm_path(join("unit_test_state_machines", "start_script_test"))

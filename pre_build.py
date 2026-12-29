@@ -14,8 +14,8 @@
 
 import sys
 import sass
+import logging
 import pathlib
-import distutils.log
 
 
 PRE_BUILD_SCRIPT_DIRECTORY = pathlib.Path(__file__).parent.resolve()
@@ -36,13 +36,13 @@ class BuildMOFiles:
         import importlib
         sys.path.insert(0, "./source")
         i18n = importlib.import_module("rafcon.utils.i18n")
-        i18n.create_mo_files(distutils.log)
+        i18n.create_mo_files(logging.getLogger(__name__))
         sys.path.pop()
 
 
 if __name__ == '__main__':
     # generate mo files
-    distutils.log.set_verbosity(distutils.log.INFO)
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     mo_builder = BuildMOFiles()
     mo_builder.run()
 

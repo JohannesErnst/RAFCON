@@ -24,7 +24,7 @@ def setup_l10n(logger=None):
     Specify the directory, where the translation files ({*}.mo) can be found (rafcon/locale/) and set localization domain
     ("rafcon").
 
-    :param logger: which logger to use for printing (either logging.log or distutils.log)
+    :param logger: which logger to use for printing (e.g. a logging.Logger)
     """
     try:
         locale.setlocale(locale.LC_ALL, '')

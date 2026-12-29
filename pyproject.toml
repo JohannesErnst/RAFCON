@@ -38,9 +38,6 @@ dependencies = [
     "yaml_configuration (>=0.2.5,<0.4.0)",
     "PyGObject (>=3.42.0,<3.51.0)",
     "packaging (>=21)",
-
-    # Provides distutils
-    "setuptools>=83",
 ]
 license = {text = "EPL"}
 requires-python = ">=3.12"

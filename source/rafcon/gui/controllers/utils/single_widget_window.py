@@ -16,10 +16,9 @@
 
 """
 
-from gi.repository import Gtk
-
 from rafcon.gui.controllers.utils.extended_controller import ExtendedController
 from rafcon.gui.shortcut_manager import ShortcutManager
+from rafcon.gui.utils import quit_main_loop
 
 
 class SingleWidgetWindowController(ExtendedController):
@@ -42,4 +41,4 @@ class SingleWidgetWindowController(ExtendedController):
         self.shortcut_manager = ShortcutManager(self.view['main_window'])
         self.register_actions(self.shortcut_manager)
 
-        view['main_window'].connect('destroy', Gtk.main_quit)
+        view['main_window'].connect('destroy', quit_main_loop)

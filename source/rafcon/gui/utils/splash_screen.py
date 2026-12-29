@@ -17,6 +17,7 @@ import random
 
 import rafcon.gui
 from rafcon.gui.design_config import global_design_config, is_custom_design_enabled
+from rafcon.gui.utils import wait_for_gui
 from rafcon.utils import log
 
 logger = log.get_logger(__name__)
@@ -64,8 +65,7 @@ class SplashScreen(Gtk.Window):
             return
         logger.info(text)
         self.label.set_text(text)
-        while Gtk.events_pending():
-            Gtk.main_iteration_do(False)
+        wait_for_gui()
         return
 
     def load_image(self, image_path):
@@ -74,8 +74,7 @@ class SplashScreen(Gtk.Window):
             pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_size(image_path, self.get_size()[0] - horizontal_spacing,
                                                             self.get_size()[1] - horizontal_spacing)
             self.image.set_from_pixbuf(pixbuf)
-            while Gtk.events_pending():
-                Gtk.main_iteration_do(False)
+            wait_for_gui()
         else:
             logger.debug("Splash screen image path is None")
 

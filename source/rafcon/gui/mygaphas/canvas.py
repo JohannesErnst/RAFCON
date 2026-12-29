@@ -121,7 +121,6 @@ class MyCanvas(gaphas.canvas.Canvas):
         if trigger_update:
             self.update_now()
 
-        from gi.repository import Gtk
         from gi.repository import GLib
         from threading import Event
         event = Event()
@@ -135,7 +134,7 @@ class MyCanvas(gaphas.canvas.Canvas):
         # while gaphas is redrawing
         GLib.idle_add(priority_handled, event, priority=priority)
         while not event.is_set():
-            Gtk.main_iteration()
+            GLib.MainContext.default().iteration(True)
 
     def resolve_constraint(self, constraints):
         constraints = constraints if hasattr(constraints, "__iter__") else [constraints]

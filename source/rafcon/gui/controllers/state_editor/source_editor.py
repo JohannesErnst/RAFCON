@@ -35,6 +35,7 @@ from rafcon.gui.config import global_gui_config
 from rafcon.gui.utils.dialog import RAFCONButtonDialog, RAFCONInputDialog
 from rafcon.gui.models import AbstractStateModel, LibraryStateModel
 from rafcon.gui.views.state_editor.source_editor import SourceEditorView
+from rafcon.gui.utils import wait_for_gui
 from rafcon.gui.utils.external_editor import AbstractExternalEditor
 
 from rafcon.utils import filesystem
@@ -150,8 +151,7 @@ class SourceEditorController(EditorController, AbstractExternalEditor):
         # Without the loop, this function would block the GTK main loop and the log message would appear after the
         # function has finished
         # TODO: run parser in separate thread
-        while Gtk.events_pending():
-            Gtk.main_iteration_do(False)
+        wait_for_gui()
 
         # get script
         current_text = self.view.get_text()

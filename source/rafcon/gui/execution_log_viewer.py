@@ -6,11 +6,11 @@ from rafcon.gui.views.execution_log_viewer import ExecutionLogTreeView
 from rafcon.gui.controllers.utils.single_widget_window import SingleWidgetWindowController
 from rafcon.gui.controllers.execution_log_viewer import ExecutionLogTreeController
 
+from rafcon.gui.utils import run_main_loop
 from rafcon.utils import log
 logger = log.get_logger("rafcon.gui.execution_log_viewer")
 
 def main():
-    from gi.repository import Gtk  # import here to avoid warning
     import argparse
     parser = argparse.ArgumentParser()
     parser.add_argument("file", help="path to the log file")
@@ -29,7 +29,7 @@ def main():
     single_view = SingleWidgetWindowView(ExecutionLogTreeView, 1024, 786, f"Execution Log Viewer: '{state_machine_name}' {args.title_addition}")
     log_tree_ctrl = SingleWidgetWindowController(None, single_view, ExecutionLogTreeController, args.file, args.run_id)
 
-    Gtk.main()
+    run_main_loop()
 
 
 if __name__ == "__main__":

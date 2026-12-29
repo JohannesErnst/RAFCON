@@ -46,7 +46,7 @@ import rafcon.core.singleton as core_singletons
 from rafcon.core.execution.execution_status import StateMachineExecutionStatus
 
 # utils
-from rafcon.gui.utils import wait_for_gui
+from rafcon.gui.utils import is_main_loop_running, quit_main_loop, run_main_loop, wait_for_gui
 import rafcon.utils.filesystem as filesystem
 from rafcon.utils import plugins, installation
 from rafcon.utils.i18n import setup_l10n
@@ -276,7 +276,7 @@ def start_gtk():
         is_main_thread = isinstance(threading.current_thread(), threading._MainThread)
         reactor.run(installSignalHandlers=is_main_thread)
     else:
-        Gtk.main()
+        run_main_loop()
 
 
 def stop_gtk():
@@ -287,10 +287,10 @@ def stop_gtk():
             reactor.callFromThread(reactor.stop)
         # Twisted can be imported without the reactor being used
         # => check if GTK main loop is running
-        elif Gtk.main_level() > 0:
-            GLib.idle_add(Gtk.main_quit)
+        elif is_main_loop_running():
+            GLib.idle_add(quit_main_loop)
     else:
-        GLib.idle_add(Gtk.main_quit)
+        GLib.idle_add(quit_main_loop)
 
     # Run the GTK loop until no more events are being generated and thus the GUI is fully destroyed
     wait_for_gui()
@@ -415,8 +415,7 @@ def main():
                             user_input.gui_config_path, user_input.design_config_path)
 
     splash_screen = create_splash_screen()
-    while Gtk.events_pending():
-        Gtk.main_iteration()
+    wait_for_gui()
 
     splash_screen.set_text("Install missing resources ...")
     setup_installation()

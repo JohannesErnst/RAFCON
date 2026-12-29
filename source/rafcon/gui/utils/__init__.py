@@ -12,7 +12,36 @@
 # Sebastian Brunner <sebastian.brunner@dlr.de>
 
 
+_running_main_loops = []
+
+
+def run_main_loop():
+    """Run the main loop of the GUI until `quit_main_loop` is called"""
+    from gi.repository import Gdk, GLib, Gtk
+    main_loop = GLib.MainLoop()
+    _running_main_loops.append(main_loop)
+    try:
+        main_loop.run()
+    finally:
+        _running_main_loops.remove(main_loop)
+    if not _running_main_loops:
+        # like Gtk.main, keep copied text available after RAFCON was closed
+        Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).store()
+
+
+def is_main_loop_running():
+    return bool(_running_main_loops)
+
+
+def quit_main_loop(*_):
+    """Quit the main loop that was started last, can be used as callback"""
+    if _running_main_loops:
+        _running_main_loops[-1].quit()
+
+
 def wait_for_gui():
-    from gi.repository import Gtk
-    while Gtk.events_pending():
-        Gtk.main_iteration()
+    """Handle all pending events"""
+    from gi.repository import GLib
+    main_context = GLib.MainContext.default()
+    while main_context.pending():
+        main_context.iteration(False)

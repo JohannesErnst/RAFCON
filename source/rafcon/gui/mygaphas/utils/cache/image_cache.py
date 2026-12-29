@@ -9,14 +9,13 @@
 # Franz Steinmetz <franz.steinmetz@dlr.de>
 # Sebastian Brunner <sebastian.brunner@dlr.de>
 
-from cairo import ImageSurface, FORMAT_ARGB32, Context, Error
-from gi.repository import Gtk
-from gi.repository import Gdk
-from math import ceil, sqrt
+from cairo import ImageSurface, FORMAT_ARGB32, Context
+from math import ceil
 from rafcon.gui.config import global_gui_config
 
 
-MAX_ALLOWED_AREA = 5000. * 5000.
+# Larger images are not cached, but drawn directly: they are rarely needed as a whole, and cairo skips what is not visible
+MAX_ALLOWED_AREA = 1000. * 1000.
 
 
 class ImageCache(object):
@@ -37,7 +36,7 @@ class ImageCache(object):
         self.__format = FORMAT_ARGB32
         self.__last_parameters = {}
         self.__zoom_multiplicator = multiplicator
-        self.__limiting_multiplicator = 1
+        self.__context = None
 
     def get_cached_image(self, width, height, zoom, parameters=None, clear=False):
         """Get ImageSurface object, if possible, cached
@@ -51,29 +50,21 @@ class ImageCache(object):
         :param parameters: The parameters used for the image
         :param clear: If True, the cache is emptied, thus the image won't be retrieved from cache
         :returns: The flag is True when the image is retrieved from the cache, otherwise False; The cached image
-          surface or a blank one with the desired size; The zoom parameter when the image was stored
+          surface, a blank one with the desired size or None, if the image is too large to be cached; The zoom parameter when the image was stored
         :rtype: bool, ImageSurface, float
         """
-        global MAX_ALLOWED_AREA
         if not parameters:
             parameters = {}
 
         if self.__compare_parameters(width, height, zoom, parameters) and not clear:
             return True, self.__image, self.__zoom
 
-        # Restrict image surface size to prevent excessive use of memory
-        while True:
-            try:
-                self.__limiting_multiplicator = 1
-                area = width * zoom * self.__zoom_multiplicator * height * zoom * self.__zoom_multiplicator
-                if area > MAX_ALLOWED_AREA:
-                    self.__limiting_multiplicator = sqrt(MAX_ALLOWED_AREA / area)
-
-                image = ImageSurface(self.__format, int(ceil(width * zoom * self.multiplicator)),
-                                     int(ceil(height * zoom * self.multiplicator)))
-                break  # If we reach this point, the area was successfully allocated and we can break the loop
-            except Error:
-                MAX_ALLOWED_AREA *= 0.8
+        image_width = int(ceil(width * zoom * self.multiplicator))
+        image_height = int(ceil(height * zoom * self.multiplicator))
+        if image_width * image_height > MAX_ALLOWED_AREA:
+            image = None
+        else:
+            image = ImageSurface(self.__format, image_width, image_height)
 
         self.__set_cached_image(image, width, height, zoom, parameters)
         return False, self.__image, zoom
@@ -81,9 +72,16 @@ class ImageCache(object):
     def copy_image_to_context(self, context, position, rotation=0, zoom=None):
         """Draw a cached image on the context
 
+        If the image is too large to be cached, it has already been drawn by using the context of
+        `get_context_for_image`.
+
         :param context: The Cairo context to draw on
         :param position: The position od the image
         """
+        if self.__context:
+            self.__context.restore()
+            self.__context = None
+            return
         if not zoom:
             zoom = self.__zoom
         zoom_multiplicator = zoom * self.multiplicator
@@ -100,14 +98,30 @@ class ImageCache(object):
 
     @property
     def multiplicator(self):
-        return self.__zoom_multiplicator * self.__limiting_multiplicator
+        return self.__zoom_multiplicator
 
-    def get_context_for_image(self, zoom):
+    def get_context_for_image(self, zoom, context, position, rotation=0):
         """Creates a temporary cairo context for the image surface
 
+        If the image is too large to be cached, the given context is returned, prepared to draw the image directly at
+        its position. In both cases, `copy_image_to_context` must be called with the same values afterwards.
+
         :param zoom: The current scaling factor
+        :param context: The Cairo context, on which the image is to be drawn finally
+        :param position: The position of the image
+        :param rotation: The rotation of the image
         :return: Cairo context to draw on
         """
+        if not self.__image:
+            context.save()
+            context.translate(*position)
+            context.rotate(rotation)
+            context.new_path()
+            # as an image, the drawing ends at the border
+            context.rectangle(0, 0, self.__width, self.__height)
+            context.clip()
+            self.__context = context
+            return context
         cairo_context = Context(self.__image)
         cairo_context.scale(zoom * self.multiplicator, zoom * self.multiplicator)
         return cairo_context

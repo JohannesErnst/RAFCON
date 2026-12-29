@@ -68,7 +68,6 @@ class StateView(Element):
         self.width = size[0]
         self.height = size[1]
         self.background_color = background_color
-        self.background_changed = False
 
         self._c_min_w = self._constraints[0]
         self._c_min_h = self._constraints[1]
@@ -93,7 +92,6 @@ class StateView(Element):
         self._view = None
 
         self.__symbol_size_cache = {}
-        self._image_cache = ImageCache()
 
         self._border_width = Variable(min(self.width, self.height) / constants.BORDER_WIDTH_STATE_SIZE_FACTOR)
         border_width_constraint = BorderWidthConstraint(self._handles[NW].pos, self._handles[SE].pos,
@@ -354,7 +352,6 @@ class StateView(Element):
         self.position = state_meta['rel_pos']
         self.width = state_meta['size'][0]
         self.height = state_meta['size'][1]
-        self.background_changed = True
         self.background_color = state_meta['background_color']
         self.update_minimum_size_of_children()
 
@@ -398,82 +395,15 @@ class StateView(Element):
 
         width = self.width
         height = self.height
-        border_width = self.border_width
         view_width, view_height = self.view.get_matrix_i2v(self).transform_distance(width, height)
         if min(view_width, view_height) < constants.MINIMUM_STATE_SIZE_FOR_DISPLAY and self.parent and not \
                 context.draw_all:
             return
 
         c = context.cairo
-        nw = self._handles[NW].pos
-        parameters = {
-            'execution_state':  self.model.state.state_execution_status,
-            'selected': self.selected,
-            'moving': self.moving,
-            'border_width': border_width,
-            'transparency': self.transparency,
-            'draw_all': context.draw_all
-        }
-
-        upper_left_corner = (nw.x.value, nw.y.value)
-        current_zoom = self.view.get_zoom_factor()
-        
-        # Force cache update for small states at high zoom
-        force_cache = current_zoom > 100 and (width < 100 or height < 100)
-        
-        from_cache, image, zoom = self._image_cache.get_cached_image(
-            width, height, current_zoom, parameters, 
-            clear=self.background_changed or force_cache
-        )
-
-        # The parameters for drawing haven't changed, thus we can just copy the content from the last rendering result
-        if from_cache and not force_cache:
-            self._image_cache.copy_image_to_context(c, upper_left_corner)
-
-        # Parameters have changed or nothing in cache => redraw
-        else:
-            c = self._image_cache.get_context_for_image(current_zoom)
-            multiplicator = self._image_cache.multiplicator
-            default_line_width = border_width / constants.BORDER_WIDTH_OUTLINE_WIDTH_FACTOR * multiplicator
-
-            c.rectangle(nw.x, nw.y, width, height)
-
-            state_background_color = gui_config.gtk_colors['STATE_BACKGROUND']
-            state_border_color = gui_config.gtk_colors['STATE_BORDER']
-            state_border_outline_color = gui_config.gtk_colors['STATE_BORDER_OUTLINE']
-
-            if self.model.state.state_execution_status == StateExecutionStatus.WAIT_FOR_NEXT_STATE:
-                state_border_color = gui_config.gtk_colors['STATE_WAITING_BORDER']
-                state_border_outline_color = gui_config.gtk_colors['STATE_WAITING_BORDER_OUTLINE']
-            elif self.model.state.active:
-                state_border_color = gui_config.gtk_colors['STATE_ACTIVE_BORDER']
-                state_border_outline_color = gui_config.gtk_colors['STATE_ACTIVE_BORDER_OUTLINE']
-            elif self.selected:
-                state_border_color = gui_config.gtk_colors['STATE_SELECTED_BORDER']
-                state_border_outline_color = gui_config.gtk_colors['STATE_SELECTED_BORDER_OUTLINE']
-
-            c.set_source_rgba(*get_col_rgba(state_border_color, self.transparency))
-            c.fill_preserve()
-            c.set_source_rgba(*get_col_rgba(state_border_outline_color, self.transparency))
-            # The line gets cropped at the context border, therefore the line width must be doubled
-            c.set_line_width(default_line_width * 2)
-            c.stroke()
-
-            if not context.draw_all:
-                inner_nw, inner_se = self.get_state_drawing_area(self)
-                c.rectangle(inner_nw.x, inner_nw.y, inner_se.x - inner_nw.x, inner_se.y - inner_nw.y)
-                if self.background_color:
-                    c.set_source_rgba(self.background_color[0], self.background_color[1], self.background_color[2], 0.7)
-                else:
-                    c.set_source_rgba(*get_col_rgba(state_background_color))
-                c.fill_preserve()
-                c.set_source_rgba(*get_col_rgba(state_border_outline_color, self.transparency))
-                c.set_line_width(default_line_width)
-                c.stroke()
-                self.background_changed = False
-
-            # Copy image surface to current cairo context
-            self._image_cache.copy_image_to_context(context.cairo, upper_left_corner, zoom=current_zoom)
+        # The bounding box only depends on the handles and the ports
+        if not context.draw_all:
+            self._draw_background(c)
 
         self._income.draw(context, self)
 
@@ -496,6 +426,55 @@ class StateView(Element):
 
         if self.moving:
             self._draw_symbol(context, constants.SIGN_ARROW, gui_config.gtk_colors['STATE_NAME'])
+
+    def _draw_background(self, cairo_context):
+        """Draw the border and the inner area of the state
+
+        These are only two rectangles, which cairo draws faster than a cached image of them.
+        """
+        c = cairo_context
+        nw = self._handles[NW].pos
+        width = self.width
+        height = self.height
+        # twice the width, as the inner half of the lines on the border is visible only
+        line_width = self.border_width / constants.BORDER_WIDTH_OUTLINE_WIDTH_FACTOR * 2
+
+        state_background_color = gui_config.gtk_colors['STATE_BACKGROUND']
+        state_border_color = gui_config.gtk_colors['STATE_BORDER']
+        state_border_outline_color = gui_config.gtk_colors['STATE_BORDER_OUTLINE']
+
+        if self.model.state.state_execution_status == StateExecutionStatus.WAIT_FOR_NEXT_STATE:
+            state_border_color = gui_config.gtk_colors['STATE_WAITING_BORDER']
+            state_border_outline_color = gui_config.gtk_colors['STATE_WAITING_BORDER_OUTLINE']
+        elif self.model.state.active:
+            state_border_color = gui_config.gtk_colors['STATE_ACTIVE_BORDER']
+            state_border_outline_color = gui_config.gtk_colors['STATE_ACTIVE_BORDER_OUTLINE']
+        elif self.selected:
+            state_border_color = gui_config.gtk_colors['STATE_SELECTED_BORDER']
+            state_border_outline_color = gui_config.gtk_colors['STATE_SELECTED_BORDER_OUTLINE']
+
+        c.save()
+        c.new_path()
+        c.rectangle(nw.x, nw.y, width, height)
+        c.clip_preserve()
+        c.set_source_rgba(*get_col_rgba(state_border_color, self.transparency))
+        c.fill_preserve()
+        c.set_source_rgba(*get_col_rgba(state_border_outline_color, self.transparency))
+        # The line gets cropped at the border, therefore the line width must be doubled
+        c.set_line_width(line_width * 2)
+        c.stroke()
+
+        inner_nw, inner_se = self.get_state_drawing_area(self)
+        c.rectangle(inner_nw.x, inner_nw.y, inner_se.x - inner_nw.x, inner_se.y - inner_nw.y)
+        if self.background_color:
+            c.set_source_rgba(self.background_color[0], self.background_color[1], self.background_color[2], 0.7)
+        else:
+            c.set_source_rgba(*get_col_rgba(state_background_color))
+        c.fill_preserve()
+        c.set_source_rgba(*get_col_rgba(state_border_outline_color, self.transparency))
+        c.set_line_width(line_width)
+        c.stroke()
+        c.restore()
 
     def _draw_symbol(self, context, symbol, color, transparency=0.):
         c = context.cairo
@@ -990,11 +969,14 @@ class NameView(Element):
         # * is root state of a library (drawing would hide the LibraryState itself)
         if not self.model.state or self.moving or self.parent.model.state.is_root_state_of_library:
             return
+        # The bounding box only depends on the handles
+        if context.draw_all:
+            return
 
         width = self.width
         height = self.height
         view_width, view_height = self.view.get_matrix_i2v(self).transform_distance(width, height)
-        if min(view_width, view_height) < constants.MINIMUM_NAME_SIZE_FOR_DISPLAY and not context.draw_all:
+        if min(view_width, view_height) < constants.MINIMUM_NAME_SIZE_FOR_DISPLAY:
             return
             
         font_transparency = self.transparency
@@ -1016,8 +998,7 @@ class NameView(Element):
         parameters = {
             'name': self.name,
             'selected': context.selected,
-            'transparency': font_transparency,
-            'draw_all': context.draw_all
+            'transparency': font_transparency
         }
 
         # factor = 1 / (BASE_WIDTH / width)
@@ -1031,20 +1012,15 @@ class NameView(Element):
 
         # Parameters have changed or nothing in cache => redraw
         else:
-            c = self._image_cache.get_context_for_image(current_zoom)
+            c = self._image_cache.get_context_for_image(current_zoom, context.cairo, upper_left_corner)
 
-            if context.selected or context.draw_all:
+            if context.selected:
                 # Draw light background color if selected
                 c.rectangle(0, 0, width, height)
                 c.set_source_rgba(*gap_draw_helper.get_col_rgba(gui_config.gtk_colors['LABEL'], transparency=.9))
                 c.fill_preserve()
                 c.set_source_rgba(0, 0, 0, 0)
                 c.stroke()
-
-            if context.draw_all:
-                # Copy image surface to current cairo context
-                self._image_cache.copy_image_to_context(context.cairo, upper_left_corner, zoom=current_zoom)
-                return
 
             cairo_context = c
             if isinstance(c, CairoBoundingBoxContext):

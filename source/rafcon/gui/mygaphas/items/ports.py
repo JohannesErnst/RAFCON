@@ -248,6 +248,22 @@ class PortView(object):
             if not context.draw_all:
                 return
 
+        # The bounding box only depends on the hover effect and the label
+        if not context.draw_all:
+            self._draw_connector(context, fill_color, transparency)
+
+        if self.name and self.has_label():
+            self.draw_name(context, transparency, value)
+
+        if self.is_selected() or self.handle is view.hovered_handle or context.draw_all:
+            context.cairo.move_to(*self.pos)
+            self._draw_hover_effect(context.cairo, self.direction, fill_color, transparency)
+
+    def _draw_connector(self, context, fill_color, transparency):
+        """Draw the symbol of the port, without label and hover effect"""
+        c = context.cairo
+        side_length = self.port_side_size
+        position = self.pos
         parent_state_m = self.parent.model
         is_library_state_with_content_shown = self.parent.show_content()
 
@@ -259,13 +275,12 @@ class PortView(object):
             'transparency': transparency,
             'incoming': self.connected_incoming,
             'outgoing': self.connected_outgoing,
-            'is_library_state_with_content_shown': is_library_state_with_content_shown,
-            'draw_all': context.draw_all
+            'is_library_state_with_content_shown': is_library_state_with_content_shown
         }
 
         upper_left_corner = (position.x.value - side_length / 2., position.y.value - side_length / 2.)
 
-        current_zoom = view.get_zoom_factor()
+        current_zoom = self.parent.canvas.get_first_view().get_zoom_factor()
         from_cache, image, zoom = self._port_image_cache.get_cached_image(side_length, side_length,
                                                                           current_zoom, parameters)
 
@@ -274,8 +289,8 @@ class PortView(object):
             self._port_image_cache.copy_image_to_context(c, upper_left_corner)
 
         # Parameters have changed or nothing in cache => redraw
-        elif not context.draw_all:
-            c = self._port_image_cache.get_context_for_image(current_zoom)
+        else:
+            c = self._port_image_cache.get_context_for_image(current_zoom, context.cairo, upper_left_corner)
 
             c.move_to(0, 0)
 
@@ -286,13 +301,6 @@ class PortView(object):
 
             # Copy image surface to current cairo context
             self._port_image_cache.copy_image_to_context(context.cairo, upper_left_corner, zoom=current_zoom)
-
-        if self.name and self.has_label():
-            self.draw_name(context, transparency, value)
-
-        if self.is_selected() or self.handle is view.hovered_handle or context.draw_all:
-            context.cairo.move_to(*self.pos)
-            self._draw_hover_effect(context.cairo, self.direction, fill_color, transparency)
 
     def draw_name(self, context, transparency, value):
         c = context.cairo
@@ -309,8 +317,7 @@ class PortView(object):
             'port_height': port_height,
             'side': label_position,
             'transparency': transparency,
-            'show_additional_value': show_additional_value,
-            'draw_all': context.draw_all
+            'show_additional_value': show_additional_value
         }
 
         # add value to parameters only when value is shown on label
@@ -320,45 +327,48 @@ class PortView(object):
         upper_left_corner = (position[0] + self._last_label_relative_pos[0],
                              position[1] + self._last_label_relative_pos[1])
         current_zoom = self.parent.canvas.get_first_view().get_zoom_factor()
-        from_cache, image, zoom = self._label_image_cache.get_cached_image(self._last_label_size[0],
-                                                                           self._last_label_size[1],
-                                                                           current_zoom, parameters)
-        # The parameters for drawing haven't changed, thus we can just copy the content from the last rendering result
-        if from_cache:
-            self._label_image_cache.copy_image_to_context(c, upper_left_corner)
+        # The images are not used for calculating the bounding box
+        if not context.draw_all:
+            from_cache, image, zoom = self._label_image_cache.get_cached_image(self._last_label_size[0],
+                                                                               self._last_label_size[1],
+                                                                               current_zoom, parameters)
+            # The parameters for drawing haven't changed, thus we can just copy the content from the last rendering
+            if from_cache:
+                self._label_image_cache.copy_image_to_context(c, upper_left_corner)
+                return
 
         # Parameters have changed or nothing in cache => redraw
-        else:
-            # First we have to do a "dry run", in order to determine the size of the new label
-            c.move_to(position.x.value, position.y.value)
-            extents = gap_draw_helper.draw_port_label(c, self, transparency, False, label_position,
-                                                      show_additional_value, value, only_extent_calculations=True)
-            from rafcon.gui.mygaphas.utils.gap_helper import extend_extents
-            extents = extend_extents(extents, factor=1.1)
-            label_pos = extents[0], extents[1]
-            relative_pos = label_pos[0] - position[0], label_pos[1] - position[1]
-            label_size = extents[2] - extents[0], extents[3] - extents[1]
-            self._last_label_relative_pos = relative_pos
-            self._last_label_size = label_size
+        # First we have to do a "dry run", in order to determine the size of the new label
+        c.move_to(position.x.value, position.y.value)
+        extents = gap_draw_helper.draw_port_label(c, self, transparency, False, label_position,
+                                                  show_additional_value, value, only_extent_calculations=True)
+        from rafcon.gui.mygaphas.utils.gap_helper import extend_extents
+        extents = extend_extents(extents, factor=1.1)
+        label_pos = extents[0], extents[1]
+        relative_pos = label_pos[0] - position[0], label_pos[1] - position[1]
+        label_size = extents[2] - extents[0], extents[3] - extents[1]
+        self._last_label_relative_pos = relative_pos
+        self._last_label_size = label_size
 
-            if not context.draw_all:
-                # The size information is used to update the caching parameters and retrieve an image with the correct size
-                self._label_image_cache.get_cached_image(label_size[0], label_size[1], current_zoom, parameters, clear=True)
-                c = self._label_image_cache.get_context_for_image(current_zoom)
-                c.move_to(-relative_pos[0], -relative_pos[1])
+        if context.draw_all:
+            from gaphas.geometry import Rectangle
+            view = self.parent.canvas.get_first_view()
+            abs_pos = view.get_matrix_i2v(self.parent).transform_point(*label_pos)
+            abs_pos1 = view.get_matrix_i2v(self.parent).transform_point(extents[2], extents[3])
+            bounds = Rectangle(abs_pos[0], abs_pos[1], x1=abs_pos1[0], y1=abs_pos1[1])
+            context.cairo._update_bounds(bounds)
+            return
 
-                gap_draw_helper.draw_port_label(c, self, transparency, False, label_position, show_additional_value, value)
+        # The size information is used to update the caching parameters and retrieve an image with the correct size
+        self._label_image_cache.get_cached_image(label_size[0], label_size[1], current_zoom, parameters, clear=True)
+        upper_left_corner = (position[0] + relative_pos[0], position[1] + relative_pos[1])
+        c = self._label_image_cache.get_context_for_image(current_zoom, context.cairo, upper_left_corner)
+        c.move_to(-relative_pos[0], -relative_pos[1])
 
-                # Copy image surface to current cairo context
-                upper_left_corner = (position[0] + relative_pos[0], position[1] + relative_pos[1])
-                self._label_image_cache.copy_image_to_context(context.cairo, upper_left_corner, zoom=current_zoom)
-            else:
-                from gaphas.geometry import Rectangle
-                view = self.parent.canvas.get_first_view()
-                abs_pos = view.get_matrix_i2v(self.parent).transform_point(*label_pos)
-                abs_pos1 = view.get_matrix_i2v(self.parent).transform_point(extents[2], extents[3])
-                bounds = Rectangle(abs_pos[0], abs_pos[1], x1=abs_pos1[0], y1=abs_pos1[1])
-                context.cairo._update_bounds(bounds)
+        gap_draw_helper.draw_port_label(c, self, transparency, False, label_position, show_additional_value, value)
+
+        # Copy image surface to current cairo context
+        self._label_image_cache.copy_image_to_context(context.cairo, upper_left_corner, zoom=current_zoom)
 
     def _draw_simple_state_port(self, context, direction, color, transparency):
         """Draw the port of a simple state (ExecutionState, LibraryState)
@@ -692,19 +702,18 @@ class ScopedVariablePortView(PortView):
             'side': self.side,
             'side_length': side_length,
             'selected': self.is_selected(),
-            'transparency': state.transparency,
-            'draw_all': context.draw_all
+            'transparency': state.transparency
         }
         current_zoom = view.get_zoom_factor()
-        from_cache, image, zoom = self._port_image_cache.get_cached_image(self._last_label_size[0],
-                                                                          self._last_label_size[1],
-                                                                          current_zoom, parameters)
+        # The images are not used for calculating the bounding box
+        from_cache = False
+        if not context.draw_all:
+            from_cache, image, zoom = self._port_image_cache.get_cached_image(self._last_label_size[0],
+                                                                              self._last_label_size[1],
+                                                                              current_zoom, parameters)
         # The parameters for drawing haven't changed, thus we can just copy the content from the last rendering result
         if from_cache:
-            center_pos = self._get_port_center_position(self._last_label_span)
-            upper_left_corner = center_pos[0] - self._last_label_size[0] / 2., \
-                                center_pos[1] - self._last_label_size[1] / 2.
-            self._port_image_cache.copy_image_to_context(c, upper_left_corner)
+            self._port_image_cache.copy_image_to_context(c, self._get_upper_left_corner())
 
         # Parameters have changed or nothing in cache => redraw
         else:
@@ -717,10 +726,12 @@ class ScopedVariablePortView(PortView):
             self._last_label_size = port_size
             self._last_label_span = name_size[0]
 
+        if not from_cache and not context.draw_all:
             # The size information is used to update the caching parameters and retrieve a new context with an image
             # surface of the correct size
             self._port_image_cache.get_cached_image(port_size[0], port_size[1], current_zoom, parameters, clear=True)
-            c = self._port_image_cache.get_context_for_image(current_zoom)
+            upper_left_corner = self._get_upper_left_corner()
+            c = self._port_image_cache.get_context_for_image(current_zoom, context.cairo, upper_left_corner)
 
             # First, draw the filled rectangle
             # Set the current point to be in the center of the rectangle
@@ -733,13 +744,10 @@ class ScopedVariablePortView(PortView):
 
             # Second, write the text in the rectangle (scoped variable name)
             # Set the current point to be in the center of the rectangle
-            if not context.draw_all:
-                c.move_to(port_size[0] / 2., port_size[1] / 2.)
-                self.draw_name(c, state.transparency)
+            c.move_to(port_size[0] / 2., port_size[1] / 2.)
+            self.draw_name(c, state.transparency)
 
             # Copy image surface to current cairo context
-            center_pos = self._get_port_center_position(name_size[0])
-            upper_left_corner = center_pos[0] - port_size[0] / 2., center_pos[1] - port_size[1] / 2.
             self._port_image_cache.copy_image_to_context(context.cairo, upper_left_corner, zoom=current_zoom)
 
         if self.is_selected() or self.handle is view.hovered_handle or context.draw_all:
@@ -840,6 +848,11 @@ class ScopedVariablePortView(PortView):
             extents = c.path_extents()
             c.new_path()
             return extents
+
+    def _get_upper_left_corner(self):
+        """Get the position of the last drawn image of the port"""
+        center = self._get_port_center_position(self._last_label_span)
+        return center[0] - self._last_label_size[0] / 2., center[1] - self._last_label_size[1] / 2.
 
     def _get_port_center_position(self, width):
         """Calculates the center position of the port rectangle

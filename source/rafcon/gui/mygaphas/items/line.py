@@ -211,7 +211,8 @@ class PerpLine(Line):
         cr.set_source_rgba(*self._line_color)
         cr.stroke()
 
-        if self.name and (isinstance(self.from_port, LogicPortView) or
+        # the name does not contribute to the bounding box
+        if self.name and not context.draw_all and (isinstance(self.from_port, LogicPortView) or
                           global_gui_config.get_config_value("SHOW_NAMES_ON_DATA_FLOWS", default=True)):
             self._draw_name(context)
 
@@ -275,7 +276,7 @@ class PerpLine(Line):
             # The size information is used to update the caching parameters and retrieve a new context with an image
             # surface of the correct size
             self._label_image_cache.get_cached_image(label_size[0], label_size[1], current_zoom, parameters, clear=True)
-            c = self._label_image_cache.get_context_for_image(current_zoom)
+            c = self._label_image_cache.get_context_for_image(current_zoom, context.cairo, upper_left_corner, angle)
             cairo_context = c
             layout = get_text_layout(cairo_context, self.name, FONT_SIZE)
 

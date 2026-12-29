@@ -24,12 +24,7 @@ possible_prefix_paths = []
 share_folder_paths = []
 installation_share_folder = None
 
-try:
-    from gi.repository import GLib
-    xdg_user_data_folder = GLib.get_user_data_dir()
-except ImportError:
-    xdg_user_data_folder = os.getenv("XDG_DATA_HOME", join(expanduser("~"), ".local", "share"))
-    pass
+xdg_user_data_folder = os.getenv("XDG_DATA_HOME") or join(expanduser("~"), ".local", "share")
 
 # The list is ordered by preference
 _possible_prefix_paths = [sys.prefix, sys.exec_prefix,

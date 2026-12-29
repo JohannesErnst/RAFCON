@@ -10,7 +10,6 @@ dependencies = [
     "yaml_configuration (>=0.2.5,<0.3.0)",
     "numpy (>=1.23,<3.0)",
     "pandas (>=2.2,<4.0)",
-    "psutil (>=5.0.0,<6.0.0)",
     "jsonconversion (>=2.0.0,<3.0.0)",
 ]
 name = "rafcon-core"

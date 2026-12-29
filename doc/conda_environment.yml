@@ -8,7 +8,7 @@ dependencies:
   - pip>=20.1
   - sphinx
   - pip:
-    - psutil==5.*
+    - psutil>=5.9,<8.0
     - pylint
     - gaphas>=2.1.0,<2.2.0
     - jsonconversion>=2.0.0,<3.0.0

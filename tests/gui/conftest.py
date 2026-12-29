@@ -3,6 +3,9 @@ import pytest
 from copy import deepcopy
 
 from tests import utils
+# RAFCON redirects Python warnings to its logger on import. If this happened during a test, the deprecation warnings of
+# libraries would be counted as unexpected log messages. During the collection, pytest still handles them itself.
+from rafcon.utils import log  # noqa: F401
 
 
 class GUITester(object):

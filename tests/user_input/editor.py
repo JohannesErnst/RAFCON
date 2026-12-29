@@ -31,6 +31,7 @@ class Editor:
         self.controller = editors.get_controller(machine_id)
         self.view = self.controller.view.editor
         self.canvas = self.controller.canvas
+        self._place_window()
         self.update()
         gui(self._show_root_state)
         self.update()
@@ -39,6 +40,20 @@ class Editor:
         """Wait until the editor has handled all events and is drawn"""
         time.sleep(0.05)
         self.gui(self.canvas.update_now)
+
+    def _place_window(self):
+        """Move the main window to the corner of the screen and check that the whole editor is on the screen
+
+        RAFCON opens its window at the mouse pointer, so its position depends on the test before.
+        """
+        window = self.gui(self.view.get_toplevel)
+        self.gui(window.move, 0, 0)
+
+        def is_on_screen():
+            _, x, y = self.view.get_window().get_origin()
+            area, screen = self.view.get_allocation(), window.get_screen()
+            return x + area.width <= screen.get_width() and y + area.height <= screen.get_height()
+        assert wait_until(lambda: self.gui(is_on_screen)), "the screen is too small, use at least 1920x1080"
 
     def _show_root_state(self):
         """Show the root state in the middle, as dragging something to the edge of the editor scrolls the view"""

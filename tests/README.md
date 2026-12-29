@@ -16,7 +16,7 @@ Do not import any rafcon specific modules at the top of a test file!
 
 The GUI tests need a display. The tests in `user_input` move the real mouse and press keys, so run them in a virtual display:
 
-    Xvfb :99 -screen 0 1600x1000x24 &
+    Xvfb :99 -screen 0 1920x1080x24 &
     DISPLAY=:99 pytest tests/user_input
 
 ### References to RAFCON 2.6.0

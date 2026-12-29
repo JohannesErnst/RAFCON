@@ -115,15 +115,17 @@ class BarrierConcurrencyState(ConcurrencyState):
             #######################################################
             # Create a dictionary to track which states of the concurrency finished
             concurrent_states_done = {}
-            for state in self.states.values():
+            # start_child_states assigns the execution histories by the position of the state in self.states. The decider
+            # is not always the first one, as states loaded from storage are ordered by their folders on the file system
+            history_indices = {}
+            for index, state in enumerate(self.states.values()):
                 if state is not decider_state:
                     concurrent_states_done[state.core_element_id] = False
+                    history_indices[state.core_element_id] = index
 
             # Loop until all child threads finished
             while not all(concurrent_states_done.values()):
-                for history_index, state_id in enumerate(concurrent_states_done):
-                    # Increase history index by 1 because 0 is the decider (provides consistency to prior version)
-                    history_index += 1
+                for state_id, history_index in history_indices.items():
                     if not concurrent_states_done[state_id]:
                         state = self.states[state_id]
                         if not state.thread.is_alive():

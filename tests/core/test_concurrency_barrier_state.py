@@ -95,6 +95,42 @@ def test_concurrency_barrier_save_load(caplog):
     finally:
         testing_utils.shutdown_environment_only_core(caplog=caplog, expected_warnings=0, expected_errors=1)
 
+
+@pytest.mark.parametrize("decider_first", [True, False], ids=["decider first", "decider last"])
+def test_backward_execution_is_independent_of_decider_position(caplog, decider_first):
+    """The position of the decider state in the barrier state depends on the order in which storage lists the folders"""
+    from rafcon.core.execution.in_memory_execution_history import InMemoryExecutionHistory
+
+    barrier_state = BarrierConcurrencyState("Barrier State", "barrier_state_id")
+    for number in range(3):
+        barrier_state.add_state(ExecutionState("Child %d" % number, "child_%d" % number))
+    decider_state = barrier_state.states[UNIQUE_DECIDER_STATE_ID]
+    barrier_state.add_transition(decider_state.state_id, 0, barrier_state.state_id, 0)
+    barrier_state._states.move_to_end(UNIQUE_DECIDER_STATE_ID, last=not decider_first)
+    assert (list(barrier_state.states)[0] == UNIQUE_DECIDER_STATE_ID) == decider_first
+
+    execution_history = InMemoryExecutionHistory()
+    try:
+        barrier_state.start(execution_history)
+        barrier_state.join()
+        assert barrier_state.final_outcome.outcome_id == 0
+        concurrency_item = barrier_state.concurrency_history_item
+
+        # the decider has its own call and return item, which are not touched by the concurrent branches
+        while execution_history.get_last_history_item().state_reference is decider_state:
+            execution_history.pop_last_item()
+        barrier_state.start(execution_history, backward_execution=True)
+        barrier_state.join()
+
+        assert "error" not in barrier_state.output_data
+        assert len(execution_history) == 0
+        assert all(len(child_history) == 0 for child_history in concurrency_item.execution_histories)
+    finally:
+        # stop the consumer thread, which would keep the process alive otherwise
+        execution_history.shutdown()
+    testing_utils.assert_logger_warnings_and_errors(caplog)
+
+
 if __name__ == '__main__':
     test_create_barrier_state_with_predefined_decider_state()
     test_concurrency_barrier_save_load(None)
